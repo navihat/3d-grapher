@@ -28,8 +28,8 @@ Cập nhật 16/11 theo hướng thể tích khối tròn xoay ([biên bản 10/
 | 4 | 23–29/11 | Chồng n đĩa mỏng với thanh trượt n; chọn và sửa hệ số hàm; bàn phím toán nhập đáp số; nhiều target nếu kịp; luồng POE và chấm điểm chỉ ra bước sai; ghi log | **Gate 1 (thử lại, 29/11)** | [sprint-04.md](sprint-04.md) |
 | 5 | 30/11–06/12 | Ghép 3 phần vào Main scene; Extended Tracking; nháp nội dung bài tập và câu hỏi pre/post | **Gate 2 (06/12):** chốt tính năng lõi | [sprint-05.md](sprint-05.md) |
 | 6 | 07–13/12 | Đủ 3–4 bài POE; in phiếu chính thức; thử nội bộ với 2 người; nhập hàm tự do và OCR chỉ khi lõi đã ổn | **Gate 3 (13/12):** app sẵn sàng thử nghiệm | [sprint-06.md](sprint-06.md) |
-| 7 | 14–20/12 | Đánh giá với 5–10 bạn cùng lớp: pre-test → học với app → post-test + SUS + phỏng vấn | | |
-| 8 | 21–23/12 | Phân tích số liệu, báo cáo, video demo, slide; nộp trước 13h30 23/12 | | |
+| 7 | 14–20/12 | Làm nốt sprint 6 và tính năng mới (luồng chọn bài, trục, bán kính, hotspot); sản phẩm hoàn thiện 18/12; Google Form 19/12; bắt đầu thử (KPI 10 người); video, slide, release | | [sprint-07.md](sprint-07.md) |
+| 8 | 21–23/12 | Thử tiếp và viết báo cáo đến trưa 22/12, sau đó hoàn thiện báo cáo; nộp trước 13h30 23/12 | | [sprint-08.md](sprint-08.md) |
 
 Hành động khi trượt gate (theo planning mục 6.1):
 
