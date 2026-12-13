@@ -304,6 +304,41 @@ namespace Grapher.Tracking
             }
         }
 
+#if UNITY_EDITOR
+        /// <summary>
+        /// Chỉ dùng trong EditMode test để mô phỏng chuyển đổi trạng thái tracking của Vuforia.
+        /// </summary>
+        public void SetTrackingStateForEditorTest(TrackingState state)
+        {
+            if (state == _currentState)
+            {
+                return;
+            }
+
+            var oldState = _currentState;
+            _currentState = state;
+            OnTrackingStatusChanged?.Invoke(new TrackingStatusChangedEventArgs(_targetId, oldState, state));
+        }
+
+        /// <summary>
+        /// Chỉ dùng trong EditMode test để mô phỏng OnEnable/OnDisable đăng ký vào ActiveTargets.
+        /// </summary>
+        public void SetActiveRegistryForEditorTest(bool registered)
+        {
+            if (registered)
+            {
+                if (!ActiveInstances.Contains(this))
+                {
+                    ActiveInstances.Add(this);
+                }
+            }
+            else
+            {
+                ActiveInstances.Remove(this);
+            }
+        }
+#endif
+
         private TrackingState ConvertStatus(TargetStatus status)
         {
             switch (status.Status)
