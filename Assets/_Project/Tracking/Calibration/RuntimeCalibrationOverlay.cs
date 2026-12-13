@@ -11,18 +11,27 @@ using UnityEngine.InputSystem;
 namespace Grapher.Tracking.Calibration
 {
     /// <summary>
-    /// Bảng điều khiển OnGUI ẩn trên thiết bị thật (chạm 3 lần góc trên phải trong 1.2 giây hoặc nhấn F9)
+    /// Bảng điều khiển OnGUI ẩn trên thiết bị thật (chạm 3 lần góc kích hoạt — mặc định góc trên trái — trong 1.2 giây hoặc nhấn F9)
     /// để xem marker đang track, tinh chỉnh tọa độ gốc O, bù tỉ lệ in ấn, ghi dữ liệu đo Gate 1 (B1, B2)
     /// và xuất báo cáo JSON / CSV / Markdown kèm sao chép vào clipboard.
     /// </summary>
     [DisallowMultipleComponent]
     public class RuntimeCalibrationOverlay : MonoBehaviour
     {
+        public enum HotspotCorner
+        {
+            TopLeft = 0,
+            TopRight = 1,
+            BottomLeft = 2,
+            BottomRight = 3
+        }
+
         private enum OverlayTab
         {
             Calibration = 0,
-            TrackingMeasure = 1,
-            AlignmentMeasure = 2
+            DistanceRuler = 1,
+            TrackingMeasure = 2,
+            AlignmentMeasure = 3
         }
 
         private const float TapWindowSeconds = 1.2f;
@@ -35,17 +44,22 @@ namespace Grapher.Tracking.Calibration
 
         private static readonly string[] QuickNotes = { "", "Ổn định", "Trễ nhẹ", "Rung", "Mất tracking" };
         private static readonly float[] DeviationPresetsMm = { 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f, 4f };
+        private static readonly float[] RealRulerPresetsMm = { 10f, 20f, 30f, 50f, 100f };
 
         [Header("Cấu hình hiển thị")]
         [SerializeField] private bool _startVisible;
         [SerializeField] private bool _autoEnableRigWhenOpened = true;
         [SerializeField] private bool _autoFollowTrackedMarker = true;
+        [SerializeField] private bool _showMiniDistanceHud;
+        [Tooltip("Góc chạm 3 lần trong 1.2 giây để mở bảng hiệu chuẩn (mặc định TopLeft để tránh trùng nút menu góc trên phải)")]
+        [SerializeField] private HotspotCorner _hotspotCorner = HotspotCorner.TopLeft;
 
         private readonly Dictionary<string, CalibrationMeasurementSession> _sessionsByTarget =
             new Dictionary<string, CalibrationMeasurementSession>(StringComparer.OrdinalIgnoreCase);
         private readonly CalibrationMeasurementSession _fallbackSession = new CalibrationMeasurementSession();
         private readonly TrackingState[] _stabilityBuffer = new TrackingState[StabilityBufferCapacity];
         private readonly StringBuilder _markerSummaryBuilder = new StringBuilder(128);
+        private readonly PaperRulerVisual _rulerVisual = new PaperRulerVisual();
 
         private bool _isVisible;
         private OverlayTab _activeTab = OverlayTab.Calibration;
@@ -59,6 +73,15 @@ namespace Grapher.Tracking.Calibration
         private float _firstTapTime = -10f;
         private string _statusMessage;
         private Vector2 _scrollPosition;
+
+        private bool _isRulerPickMode;
+        private bool _hasPointA;
+        private Vector2 _pointALocalMeters;
+        private bool _hasPointB;
+        private Vector2 _pointBLocalMeters;
+        private float _referenceRealMm = 50f;
+        private Rect _lastOverlayPanelRect;
+        private Rect _lastMiniHudRect;
 
         private int _stabilityWriteIndex;
         private int _stabilityCount;
@@ -75,10 +98,28 @@ namespace Grapher.Tracking.Calibration
         private GUIStyle _headerStyle;
         private GUIStyle _labelStyle;
         private GUIStyle _buttonStyle;
+        private GUIStyle _pillStyle;
         private bool _stylesInitialized;
 
         /// <summary>Trạng thái đang mở hay ẩn bảng hiệu chuẩn.</summary>
         public bool IsOverlayVisible => _isVisible;
+
+        /// <summary>Hiển thị Mini HUD đo khoảng cách camera → mặt giấy ngay cả khi đóng overlay chính.</summary>
+        public bool ShowMiniDistanceHud
+        {
+            get => _showMiniDistanceHud;
+            set => _showMiniDistanceHud = value;
+        }
+
+        /// <summary>Đang bật chế độ chạm màn hình để chấm 2 điểm A → B trên mặt giấy hay không.</summary>
+        public bool IsRulerPickMode => _isRulerPickMode;
+
+        /// <summary>Góc màn hình nhận chạm 3 lần để bật/tắt bảng hiệu chuẩn.</summary>
+        public HotspotCorner TriggerCorner
+        {
+            get => _hotspotCorner;
+            set => _hotspotCorner = value;
+        }
 
         /// <summary>Phiên đo đạc Gate 1 của marker đang chọn (tách riêng theo từng TargetId).</summary>
         public CalibrationMeasurementSession Session => GetSessionForTarget(_cachedTarget);
@@ -119,6 +160,11 @@ namespace Grapher.Tracking.Calibration
             RefreshSelectedTarget();
         }
 
+        private void OnDestroy()
+        {
+            _rulerVisual.Dispose();
+        }
+
         private void Update()
         {
             if (IsToggleKeyPressed())
@@ -130,13 +176,19 @@ namespace Grapher.Tracking.Calibration
             {
                 RegisterCornerTap();
             }
+            else
+            {
+                HandleRulerPickInputThisFrame();
+            }
 
             SampleStabilityIfDue();
+            UpdateRulerVisual();
         }
 
         private void OnGUI()
         {
-            if (!_isVisible)
+            var hasRulerSegment = _hasPointA && _hasPointB;
+            if (!_isVisible && !_showMiniDistanceHud && !hasRulerSegment)
             {
                 return;
             }
@@ -150,9 +202,29 @@ namespace Grapher.Tracking.Calibration
 
             var viewWidth = Screen.width / scale;
             var viewHeight = Screen.height / scale;
+
+            if (hasRulerSegment && _cachedTarget != null && _cachedTarget.IsTracked)
+            {
+                DrawPaperRulerMidpointLabel(scale, viewWidth, viewHeight);
+            }
+
+            if (!_isVisible && _showMiniDistanceHud)
+            {
+                DrawMiniDistanceHud(viewWidth);
+                GUI.matrix = prevMatrix;
+                return;
+            }
+
+            if (!_isVisible)
+            {
+                GUI.matrix = prevMatrix;
+                return;
+            }
+
             var panelWidth = Mathf.Min(390f, viewWidth - 20f);
             var panelHeight = Mathf.Min(580f, viewHeight - 20f);
             var panelRect = new Rect(viewWidth - panelWidth - 10f, 10f, panelWidth, panelHeight);
+            _lastOverlayPanelRect = panelRect;
 
             GUILayout.BeginArea(panelRect, _boxStyle);
             DrawHeader();
@@ -185,6 +257,9 @@ namespace Grapher.Tracking.Calibration
                     GUILayout.Space(6f);
                     DrawActionButtons();
                     break;
+                case OverlayTab.DistanceRuler:
+                    DrawDistanceRulerTab();
+                    break;
                 case OverlayTab.TrackingMeasure:
                     DrawTrackingMeasureTab();
                     break;
@@ -214,6 +289,10 @@ namespace Grapher.Tracking.Calibration
             _statusMessage = null;
             _tapCount = 0;
             _firstTapTime = -10f;
+            if (!visible)
+            {
+                _lastOverlayPanelRect = Rect.zero;
+            }
             if (visible && _autoEnableRigWhenOpened)
             {
                 RefreshSelectedTarget();
@@ -233,6 +312,10 @@ namespace Grapher.Tracking.Calibration
         {
             GUILayout.BeginHorizontal();
             GUILayout.Label("Hiệu chuẩn & Đo Gate 1", _headerStyle);
+            if (GUILayout.Button(_showMiniDistanceHud ? "[HUD]" : "HUD", _buttonStyle, GUILayout.Width(48f)))
+            {
+                _showMiniDistanceHud = !_showMiniDistanceHud;
+            }
             if (GUILayout.Button("X", _buttonStyle, GUILayout.Width(34f)))
             {
                 SetOverlayVisible(false);
@@ -307,16 +390,20 @@ namespace Grapher.Tracking.Calibration
             }
             GUI.color = prevColor;
 
-            TryGetCameraMetrics(out var distanceCm, out var tiltDeg, out var hasCam);
-            if (hasCam)
+            var camMetrics = GetCurrentCameraPaperMetrics();
+            if (camMetrics.IsValid)
             {
-                GUI.color = (distanceCm >= 20f && distanceCm <= 40f)
+                GUI.color = (camMetrics.DistanceToOriginCm >= 20f && camMetrics.DistanceToOriginCm <= 40f)
                     ? new Color(0.45f, 1f, 0.55f)
                     : Color.white;
-                GUILayout.Label($"Khoảng cách tới O: {distanceCm:F1} cm (chuẩn 20–40)", _labelStyle);
+                GUILayout.Label(
+                    $"Cách O: {camMetrics.DistanceToOriginCm:F1} cm · Cao H: {camMetrics.PerpendicularHeightCm:F1} cm (chuẩn 20–40)",
+                    _labelStyle);
 
-                GUI.color = tiltDeg <= 60f ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.65f, 0.4f);
-                GUILayout.Label($"Góc nghiêng: {tiltDeg:F1}° (chuẩn <= 60°)", _labelStyle);
+                GUI.color = camMetrics.TiltDegrees <= 60f ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.65f, 0.4f);
+                GUILayout.Label(
+                    $"Lệch ngang: {camMetrics.HorizontalOffsetCm:F1} cm · Góc: {camMetrics.TiltDegrees:F1}° (chuẩn <= 60°)",
+                    _labelStyle);
                 GUI.color = prevColor;
             }
         }
@@ -326,8 +413,9 @@ namespace Grapher.Tracking.Calibration
             var session = Session;
             GUILayout.BeginHorizontal();
             DrawTabButton(OverlayTab.Calibration, "Hiệu chuẩn");
-            DrawTabButton(OverlayTab.TrackingMeasure, $"Đo B1 ({session.TrackingSampleCount}/12)");
-            DrawTabButton(OverlayTab.AlignmentMeasure, $"Đo B2 ({session.AlignmentSampleCount}/15)");
+            DrawTabButton(OverlayTab.DistanceRuler, _isRulerPickMode ? "Thước*" : "Thước đo");
+            DrawTabButton(OverlayTab.TrackingMeasure, $"B1 ({session.TrackingSampleCount}/12)");
+            DrawTabButton(OverlayTab.AlignmentMeasure, $"B2 ({session.AlignmentSampleCount}/15)");
             GUILayout.EndHorizontal();
         }
 
@@ -441,6 +529,316 @@ namespace Grapher.Tracking.Calibration
                 CopyQuickSnapshot();
             }
             GUILayout.EndHorizontal();
+        }
+
+        private void DrawMiniDistanceHud(float viewWidth)
+        {
+            var hudWidth = Mathf.Min(260f, viewWidth - 20f);
+            var hasMeasurement = TryGetCurrentRulerMeasurement(out var m);
+            var hudHeight = hasMeasurement ? 108f : 86f;
+            var hudRect = new Rect(10f, 78f, hudWidth, hudHeight);
+            _lastMiniHudRect = hudRect;
+
+            GUILayout.BeginArea(hudRect, _boxStyle);
+            GUILayout.BeginHorizontal();
+            var targetLabel = _cachedTarget != null ? _cachedTarget.TargetId : "Chưa có Target";
+            GUILayout.Label($"HUD · {targetLabel}", _headerStyle);
+            if (GUILayout.Button("Mở", _buttonStyle, GUILayout.Width(38f), GUILayout.Height(22f)))
+            {
+                SetOverlayVisible(true);
+            }
+            if (GUILayout.Button("X", _buttonStyle, GUILayout.Width(24f), GUILayout.Height(22f)))
+            {
+                _showMiniDistanceHud = false;
+                _lastMiniHudRect = Rect.zero;
+            }
+            GUILayout.EndHorizontal();
+
+            var metrics = GetCurrentCameraPaperMetrics();
+            if (metrics.IsValid)
+            {
+                var prevColor = GUI.color;
+                GUI.color = (metrics.DistanceToOriginCm >= 20f && metrics.DistanceToOriginCm <= 40f)
+                    ? new Color(0.45f, 1f, 0.55f)
+                    : Color.white;
+                GUILayout.Label($"Cách O: {metrics.DistanceToOriginCm:F1} cm · Cao H: {metrics.PerpendicularHeightCm:F1} cm", _labelStyle);
+                GUI.color = metrics.TiltDegrees <= 60f ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.65f, 0.4f);
+                GUILayout.Label($"Lệch ngang: {metrics.HorizontalOffsetCm:F1} cm · Góc: {metrics.TiltDegrees:F1}°", _labelStyle);
+                GUI.color = prevColor;
+            }
+            else
+            {
+                GUILayout.Label("Chưa xác định được camera / gốc O.", _labelStyle);
+            }
+
+            if (hasMeasurement)
+            {
+                GUILayout.Label($"Thước A→B: {m.DistanceMm:F1} mm ({m.DistanceCm:F2} cm)", _labelStyle);
+            }
+
+            GUILayout.EndArea();
+        }
+
+        private void DrawPaperRulerMidpointLabel(float scale, float viewWidth, float viewHeight)
+        {
+            var cam = GetActiveCamera();
+            if (cam == null || !TryGetCurrentRulerMeasurement(out var m))
+            {
+                return;
+            }
+
+            var midLocalMeters = (_pointALocalMeters + _pointBLocalMeters) * 0.5f;
+            var midWorld = _cachedTarget.transform.TransformPoint(
+                new Vector3(midLocalMeters.x, _cachedTarget.SurfaceLiftMeters + 0.002f, midLocalMeters.y));
+            var screenPt = cam.WorldToScreenPoint(midWorld);
+            if (screenPt.z <= 0f)
+            {
+                return;
+            }
+
+            var guiX = screenPt.x / scale;
+            var guiY = (Screen.height - screenPt.y) / scale;
+            if (guiX < 0f || guiX > viewWidth || guiY < 0f || guiY > viewHeight)
+            {
+                return;
+            }
+
+            var text = $"{m.DistanceMm:F1} mm ({m.DistanceCm:F2} cm)";
+            var size = _pillStyle.CalcSize(new GUIContent(text));
+            var rect = new Rect(
+                Mathf.Clamp(guiX - size.x * 0.5f, 4f, Mathf.Max(4f, viewWidth - size.x - 4f)),
+                Mathf.Clamp(guiY - size.y - 6f, 4f, Mathf.Max(4f, viewHeight - size.y - 4f)),
+                size.x + 8f,
+                size.y + 4f);
+            GUI.Box(rect, text, _pillStyle);
+        }
+
+        private void DrawDistanceRulerTab()
+        {
+            GUILayout.Label("Thước đo 2 điểm trên mặt giấy (A → B):", _labelStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(_isRulerPickMode ? "Chấm A→B: BẬT" : "Chấm A→B: TẮT", _buttonStyle, GUILayout.Height(30f)))
+            {
+                _isRulerPickMode = !_isRulerPickMode;
+                _statusMessage = _isRulerPickMode
+                    ? "Đã bật chấm điểm: chạm 2 điểm bất kỳ ngoài bảng trên mặt giấy."
+                    : "Đã tắt chế độ chấm điểm.";
+            }
+            if (GUILayout.Button("A = O ảo", _buttonStyle, GUILayout.Height(30f), GUILayout.Width(82f)))
+            {
+                SnapPointAToVirtualOrigin();
+            }
+            if (GUILayout.Button("Xoá A–B", _buttonStyle, GUILayout.Height(30f), GUILayout.Width(76f)))
+            {
+                ClearRulerPoints();
+                _statusMessage = "Đã xoá hai điểm đo A–B.";
+            }
+            GUILayout.EndHorizontal();
+
+            var offset = _cachedTarget.ActiveOriginOffsetMeters;
+            if (_hasPointA)
+            {
+                var aFromO = (_pointALocalMeters - offset) * 1000f;
+                GUILayout.Label($"Điểm A (so với O): ({aFromO.x:+0.0;-0.0;0.0}; {aFromO.y:+0.0;-0.0;0.0}) mm", _labelStyle);
+            }
+            else
+            {
+                GUILayout.Label("Điểm A: chưa chấm (bật Chấm A→B hoặc nhấn A = O ảo).", _labelStyle);
+            }
+
+            if (_hasPointB)
+            {
+                var bFromO = (_pointBLocalMeters - offset) * 1000f;
+                GUILayout.Label($"Điểm B (so với O): ({bFromO.x:+0.0;-0.0;0.0}; {bFromO.y:+0.0;-0.0;0.0}) mm", _labelStyle);
+            }
+            else if (_hasPointA)
+            {
+                GUILayout.Label("Điểm B: chạm lên mặt giấy để đo tới B.", _labelStyle);
+            }
+
+            if (TryGetCurrentRulerMeasurement(out var m))
+            {
+                GUILayout.Space(4f);
+                var prevColor = GUI.color;
+                GUI.color = new Color(0.55f, 1f, 0.75f);
+                GUILayout.Label($"Khoảng cách A→B: {m.DistanceMm:F1} mm ({m.DistanceCm:F2} cm | {m.DistanceUnits:F2} đv)", _labelStyle);
+                GUI.color = prevColor;
+                GUILayout.Label($"Thành phần: ΔX = {m.DeltaXMm:+0.0;-0.0;0.0} mm · ΔZ = {m.DeltaZMm:+0.0;-0.0;0.0} mm", _labelStyle);
+
+                if (GUILayout.Button("Bù lệch O theo A→B (+ΔX, +ΔZ)", _buttonStyle, GUILayout.Height(30f)))
+                {
+                    TryApplyRulerOffsetCompensation();
+                }
+
+                GUILayout.Space(6f);
+                GUILayout.Label($"So với thước thật ngoài giấy (L_thực): {_referenceRealMm:F1} mm", _labelStyle);
+
+                GUILayout.BeginHorizontal();
+                for (var i = 0; i < RealRulerPresetsMm.Length; i++)
+                {
+                    var preset = RealRulerPresetsMm[i];
+                    var label = Mathf.Abs(_referenceRealMm - preset) < 0.05f ? $"[{preset:F0}]" : $"{preset:F0}";
+                    if (GUILayout.Button(label, _buttonStyle, GUILayout.Height(26f)))
+                    {
+                        _referenceRealMm = preset;
+                    }
+                }
+                GUILayout.EndHorizontal();
+
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("-1 mm", _buttonStyle, GUILayout.Height(26f)))
+                {
+                    _referenceRealMm = Mathf.Max(1f, _referenceRealMm - 1f);
+                }
+                if (GUILayout.Button("-0,5", _buttonStyle, GUILayout.Height(26f)))
+                {
+                    _referenceRealMm = Mathf.Max(1f, _referenceRealMm - 0.5f);
+                }
+                if (GUILayout.Button("+0,5", _buttonStyle, GUILayout.Height(26f)))
+                {
+                    _referenceRealMm = Mathf.Min(300f, _referenceRealMm + 0.5f);
+                }
+                if (GUILayout.Button("+1 mm", _buttonStyle, GUILayout.Height(26f)))
+                {
+                    _referenceRealMm = Mathf.Min(300f, _referenceRealMm + 1f);
+                }
+                GUILayout.EndHorizontal();
+
+                var scalePreview = PaperDistanceRuler.ComputeScaleCalibration(
+                    m.DistanceMm,
+                    _referenceRealMm,
+                    _cachedTarget.ActiveMetersPerUnit,
+                    _cachedTarget.DefaultMetersPerUnit,
+                    RelativeScaleRange);
+                if (scalePreview.IsValid)
+                {
+                    var defaultScale = _cachedTarget.DefaultMetersPerUnit > 0f ? _cachedTarget.DefaultMetersPerUnit : 0.01f;
+                    var suggestedPercent = (scalePreview.ClampedMetersPerUnit / defaultScale) * 100f;
+                    GUILayout.Label(
+                        $"Sai số AR - thật: {scalePreview.ErrorMm:+0.0;-0.0;0.0} mm ({scalePreview.ErrorPercent:+0.0;-0.0;0.0}%) · Tỉ lệ đề xuất: {suggestedPercent:F1}%",
+                        _labelStyle);
+                }
+
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Áp bù tỉ lệ theo L_thực", _buttonStyle, GUILayout.Height(30f)))
+                {
+                    TryApplyRulerScaleCalibration(_referenceRealMm);
+                }
+                if (GUILayout.Button("Copy số đo", _buttonStyle, GUILayout.Height(30f), GUILayout.Width(96f)))
+                {
+                    CopyRulerMeasurement(m);
+                }
+                GUILayout.EndHorizontal();
+            }
+        }
+
+        /// <summary>Đặt trực tiếp hai điểm đo A và B (tọa độ cục bộ XZ tính bằng mét trên TargetOrigin).</summary>
+        public void SetRulerPoints(Vector2 pointALocalMeters, Vector2 pointBLocalMeters)
+        {
+            RefreshSelectedTarget();
+            _pointALocalMeters = pointALocalMeters;
+            _pointBLocalMeters = pointBLocalMeters;
+            _hasPointA = true;
+            _hasPointB = true;
+            UpdateRulerVisual();
+        }
+
+        /// <summary>Ghim điểm A trùng với gốc O ảo hiện tại để đo trực tiếp độ lệch tới gốc O in trên giấy.</summary>
+        public void SnapPointAToVirtualOrigin()
+        {
+            RefreshSelectedTarget();
+            if (_cachedTarget == null)
+            {
+                _statusMessage = "Chưa có TargetOrigin để ghim điểm A.";
+                return;
+            }
+
+            _pointALocalMeters = _cachedTarget.ActiveOriginOffsetMeters;
+            _hasPointA = true;
+            _hasPointB = false;
+            _isRulerPickMode = true;
+            UpdateRulerVisual();
+            _statusMessage = "Đã đặt A = O ảo. Chạm vào O in trên giấy để đo độ lệch B.";
+        }
+
+        /// <summary>Xoá cả hai điểm đo A và B.</summary>
+        public void ClearRulerPoints()
+        {
+            _hasPointA = false;
+            _hasPointB = false;
+            _pointALocalMeters = Vector2.zero;
+            _pointBLocalMeters = Vector2.zero;
+            UpdateRulerVisual();
+        }
+
+        /// <summary>Lấy kết quả đo A → B hiện tại trên target đang chọn.</summary>
+        public bool TryGetCurrentRulerMeasurement(out PaperDistanceRuler.PaperMeasurement measurement)
+        {
+            if (_cachedTarget == null || !_hasPointA || !_hasPointB)
+            {
+                measurement = default;
+                return false;
+            }
+
+            measurement = PaperDistanceRuler.ComputeMeasurement(
+                _pointALocalMeters,
+                _pointBLocalMeters,
+                _cachedTarget.ActiveOriginOffsetMeters,
+                _cachedTarget.ActiveMetersPerUnit);
+            return true;
+        }
+
+        /// <summary>Dịch gốc O hiện tại thêm vector (B - A) để bù sai lệch vị trí sau khi đo.</summary>
+        public bool TryApplyRulerOffsetCompensation()
+        {
+            if (!TryGetCurrentRulerMeasurement(out var m) || _cachedTarget == null)
+            {
+                _statusMessage = "Cần đủ 2 điểm A và B để bù lệch gốc O.";
+                return false;
+            }
+
+            var nextOffset = _cachedTarget.ActiveOriginOffsetMeters + m.DeltaMeters;
+            _cachedTarget.ApplyRuntimeCalibration(nextOffset, _cachedTarget.ActiveMetersPerUnit);
+            _statusMessage = $"Đã dịch O thêm ΔX={m.DeltaXMm:+0.0;-0.0;0.0} mm, ΔZ={m.DeltaZMm:+0.0;-0.0;0.0} mm.";
+            return true;
+        }
+
+        /// <summary>Áp dụng tỉ lệ bù dựa theo chiều dài thước thật ngoài giấy L_thực (mm).</summary>
+        public bool TryApplyRulerScaleCalibration(float referenceRealMm)
+        {
+            if (!TryGetCurrentRulerMeasurement(out var m) || _cachedTarget == null)
+            {
+                _statusMessage = "Cần đủ 2 điểm A và B để bù tỉ lệ.";
+                return false;
+            }
+
+            var result = PaperDistanceRuler.ComputeScaleCalibration(
+                m.DistanceMm,
+                referenceRealMm,
+                _cachedTarget.ActiveMetersPerUnit,
+                _cachedTarget.DefaultMetersPerUnit,
+                RelativeScaleRange);
+
+            if (!result.IsValid)
+            {
+                _statusMessage = "Số đo A→B hoặc L_thực không hợp lệ để tính bù tỉ lệ.";
+                return false;
+            }
+
+            _cachedTarget.ApplyRuntimeCalibration(_cachedTarget.ActiveOriginOffsetMeters, result.ClampedMetersPerUnit);
+            _statusMessage = $"Đã áp bù tỉ lệ: {result.ClampedMetersPerUnit * 100f:F3} cm/đv (tỉ số {result.ScaleRatio:F4}).";
+            return true;
+        }
+
+        private void CopyRulerMeasurement(PaperDistanceRuler.PaperMeasurement m)
+        {
+            var cam = GetCurrentCameraPaperMetrics();
+            var targetId = _cachedTarget != null ? _cachedTarget.TargetId : "-";
+            GUIUtility.systemCopyBuffer =
+                $"Target={targetId} | d_AR={m.DistanceMm:F1}mm ({m.DistanceCm:F2}cm, {m.DistanceUnits:F2}dv) | " +
+                $"dX={m.DeltaXMm:+0.0;-0.0;0.0}mm, dZ={m.DeltaZMm:+0.0;-0.0;0.0}mm | L_thuc={_referenceRealMm:F1}mm | " +
+                $"CamO={cam.DistanceToOriginCm:F1}cm, CaoH={cam.PerpendicularHeightCm:F1}cm, Goc={cam.TiltDegrees:F1}deg";
+            _statusMessage = "Đã copy số đo khoảng cách vào clipboard.";
         }
 
         private void DrawTrackingMeasureTab()
@@ -842,22 +1240,24 @@ namespace Grapher.Tracking.Calibration
             return count;
         }
 
-        private void TryGetCameraMetrics(out float distanceCm, out float tiltDeg, out bool hasCamera)
+        private PaperDistanceRuler.CameraPaperMetrics GetCurrentCameraPaperMetrics()
         {
             var cam = GetActiveCamera();
             var root = _cachedTarget != null ? _cachedTarget.OriginTransform : null;
             if (cam == null || root == null)
             {
-                distanceCm = 0f;
-                tiltDeg = 0f;
-                hasCamera = false;
-                return;
+                return default;
             }
 
-            var toCam = cam.transform.position - root.position;
-            distanceCm = toCam.magnitude * 100f;
-            tiltDeg = toCam.sqrMagnitude > 1e-6f ? Vector3.Angle(toCam, root.up) : 0f;
-            hasCamera = true;
+            return PaperDistanceRuler.ComputeCameraToPaperMetrics(cam.transform.position, root);
+        }
+
+        private void TryGetCameraMetrics(out float distanceCm, out float tiltDeg, out bool hasCamera)
+        {
+            var metrics = GetCurrentCameraPaperMetrics();
+            distanceCm = metrics.DistanceToOriginCm;
+            tiltDeg = metrics.TiltDegrees;
+            hasCamera = metrics.IsValid;
         }
 
         private void SampleStabilityIfDue()
@@ -1003,6 +1403,7 @@ namespace Grapher.Tracking.Calibration
             if (_cachedTarget != target)
             {
                 ResetStabilityBuffer();
+                ClearRulerPoints();
             }
 
             _cachedTarget = target;
@@ -1020,6 +1421,7 @@ namespace Grapher.Tracking.Calibration
                     _cachedRig.SetRigVisible(true);
                 }
             }
+            UpdateRulerVisual();
         }
 
         private void EnsureRigComponent()
@@ -1083,11 +1485,88 @@ namespace Grapher.Tracking.Calibration
             return false;
         }
 
-        private static bool TryGetCornerTapThisFrame()
+        private void HandleRulerPickInputThisFrame()
         {
+            if (!_isRulerPickMode || _cachedTarget == null || !_cachedTarget.IsTracked)
+            {
+                return;
+            }
+
+            if (!TryGetPrimaryPressPositionThisFrame(out var screenPos))
+            {
+                return;
+            }
+
+            var scale = Screen.dpi > 0 ? Mathf.Max(1f, Screen.dpi / 160f) : 1f;
+            var guiPos = new Vector2(screenPos.x / scale, (Screen.height - screenPos.y) / scale);
+            if (_isVisible && _lastOverlayPanelRect.Contains(guiPos))
+            {
+                return;
+            }
+            if (!_isVisible && _showMiniDistanceHud && _lastMiniHudRect.Contains(guiPos))
+            {
+                return;
+            }
+
+            var cam = GetActiveCamera();
+            if (cam == null)
+            {
+                _statusMessage = "Không tìm thấy Camera đang bật để chấm điểm.";
+                return;
+            }
+
+            var ray = cam.ScreenPointToRay(screenPos);
+            if (!PaperDistanceRuler.TryIntersectPaperPlane(
+                    ray,
+                    _cachedTarget.transform,
+                    _cachedTarget.SurfaceLiftMeters,
+                    out var localPointMeters,
+                    out _))
+            {
+                _statusMessage = "Tia chạm không cắt mặt phẳng phiếu; hãy hướng camera về mặt giấy.";
+                return;
+            }
+
+            if (!_hasPointA || _hasPointB)
+            {
+                _pointALocalMeters = localPointMeters;
+                _hasPointA = true;
+                _hasPointB = false;
+                _statusMessage = "Đã chấm điểm A. Chạm tiếp điểm B trên mặt giấy.";
+            }
+            else
+            {
+                _pointBLocalMeters = localPointMeters;
+                _hasPointB = true;
+                if (TryGetCurrentRulerMeasurement(out var m))
+                {
+                    _statusMessage = $"Đo A→B: {m.DistanceMm:F1} mm ({m.DistanceCm:F2} cm).";
+                }
+            }
+        }
+
+        private void UpdateRulerVisual()
+        {
+            var show = _cachedTarget != null
+                && (_hasPointA || _hasPointB)
+                && (_cachedTarget.IsTracked || _isVisible);
+            _rulerVisual.UpdateVisual(_cachedTarget, _hasPointA, _pointALocalMeters, _hasPointB, _pointBLocalMeters, show);
+        }
+
+        private bool TryGetCornerTapThisFrame()
+        {
+            if (!TryGetPrimaryPressPositionThisFrame(out var screenPos))
+            {
+                return false;
+            }
+
             var scale = Screen.dpi > 0 ? Mathf.Max(1f, Screen.dpi / 160f) : 1f;
             var cornerPx = HotspotBaseSizePx * scale;
+            return IsInCornerHotspot(screenPos, Screen.width, Screen.height, cornerPx, _hotspotCorner);
+        }
 
+        private static bool TryGetPrimaryPressPositionThisFrame(out Vector2 screenPos)
+        {
 #if ENABLE_INPUT_SYSTEM
             var touchscreen = Touchscreen.current;
             if (touchscreen != null)
@@ -1096,17 +1575,18 @@ namespace Grapher.Tracking.Calibration
                 for (var i = 0; i < touches.Count; i++)
                 {
                     var touch = touches[i];
-                    if (touch.press.wasPressedThisFrame && IsInTopRightCorner(touch.position.ReadValue(), cornerPx))
+                    if (touch.press.wasPressedThisFrame)
                     {
+                        screenPos = touch.position.ReadValue();
                         return true;
                     }
                 }
             }
 
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame
-                && IsInTopRightCorner(mouse.position.ReadValue(), cornerPx))
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
+                screenPos = mouse.position.ReadValue();
                 return true;
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
@@ -1115,25 +1595,59 @@ namespace Grapher.Tracking.Calibration
                 for (var i = 0; i < Input.touchCount; i++)
                 {
                     var touch = Input.GetTouch(i);
-                    if (touch.phase == TouchPhase.Began && IsInTopRightCorner(touch.position, cornerPx))
+                    if (touch.phase == TouchPhase.Began)
                     {
+                        screenPos = touch.position;
                         return true;
                     }
                 }
+                screenPos = Vector2.zero;
                 return false;
             }
 
-            if (Input.GetMouseButtonDown(0) && IsInTopRightCorner(Input.mousePosition, cornerPx))
+            if (Input.GetMouseButtonDown(0))
             {
+                screenPos = Input.mousePosition;
                 return true;
             }
 #endif
+            screenPos = Vector2.zero;
             return false;
         }
 
-        private static bool IsInTopRightCorner(Vector2 screenPos, float cornerPx)
+        /// <summary>
+        /// Kiểm tra tọa độ màn hình (gốc dưới-trái theo hệ tọa độ Unity Screen) có nằm trong vùng chạm của góc chỉ định hay không.
+        /// </summary>
+        public static bool IsInCornerHotspot(
+            Vector2 screenPos,
+            int screenWidth,
+            int screenHeight,
+            float cornerPx,
+            HotspotCorner corner)
         {
-            return screenPos.x >= Screen.width - cornerPx && screenPos.y >= Screen.height - cornerPx;
+            if (screenWidth <= 0 || screenHeight <= 0 || cornerPx <= 0f)
+            {
+                return false;
+            }
+
+            if (screenPos.x < 0f || screenPos.x > screenWidth || screenPos.y < 0f || screenPos.y > screenHeight)
+            {
+                return false;
+            }
+
+            switch (corner)
+            {
+                case HotspotCorner.TopLeft:
+                    return screenPos.x <= cornerPx && screenPos.y >= screenHeight - cornerPx;
+                case HotspotCorner.TopRight:
+                    return screenPos.x >= screenWidth - cornerPx && screenPos.y >= screenHeight - cornerPx;
+                case HotspotCorner.BottomLeft:
+                    return screenPos.x <= cornerPx && screenPos.y <= cornerPx;
+                case HotspotCorner.BottomRight:
+                    return screenPos.x >= screenWidth - cornerPx && screenPos.y <= cornerPx;
+                default:
+                    return false;
+            }
         }
 
         private void EnsureStyles()
@@ -1161,6 +1675,12 @@ namespace Grapher.Tracking.Calibration
             _buttonStyle = new GUIStyle(GUI.skin.button)
             {
                 fontSize = 12
+            };
+            _pillStyle = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
             };
         }
     }
