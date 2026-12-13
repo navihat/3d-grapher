@@ -6,14 +6,45 @@ using UnityEngine.UIElements;
 namespace Grapher.UI
 {
     /// <summary>
-    /// Điều khiển giao diện UI Toolkit 3 bước (Quét phiếu -> Chọn trục -> Quan sát đồ thị 3D)
-    /// và đồng bộ với ITargetOrigin, IGraphRenderer qua interface trong Grapher.Core.
+    /// Điều khiển điều hướng các màn UI mẫu, luồng AR 3 bước và đồng bộ với các module Core.
     /// </summary>
     public class ARMathUIController : MonoBehaviour
     {
         public const int MinDiskCount = 4;
         public const int MaxDiskCount = 32;
         public const int DefaultDiskCount = 12;
+
+        private static readonly string[] FlowScreenNames =
+        {
+            "screen-lesson-select",
+            "screen-predict-1",
+            "screen-predict-2",
+            "screen-predict-3",
+            "screen-scan-worksheet",
+            "screen-select-axis",
+            "screen-observe-graph",
+            "screen-observe-regions",
+            "screen-result",
+            "screen-answer-details",
+            "screen-ar-explore"
+        };
+
+        private static readonly string[] FlowNavigationButtonNames =
+        {
+            "mock-start-lesson",
+            "mock-next-q1",
+            "mock-next-q2",
+            "mock-finish-prediction",
+            "mock-scan-continue",
+            "mock-axis-continue",
+            "mock-next-observe",
+            "mock-view-result",
+            "mock-view-details",
+            "mock-explore-ar",
+            "mock-back-details"
+        };
+
+        private static readonly int[] FlowNavigationDestinations = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9 };
 
         private const string HiddenClass = "hidden";
         private const string AxisSelectedClass = "axis-card--selected";
@@ -76,6 +107,10 @@ namespace Grapher.UI
         private VisualElement _modeHintCard;
         private Label _modeHintTitle;
         private Label _modeHintDesc;
+
+        private VisualElement[] _flowScreens;
+        private Button[] _flowNavigationButtons;
+        private Action[] _flowNavigationCallbacks;
 
         private EventCallback<ChangeEvent<int>> _sliderChangedCallback;
 
@@ -204,6 +239,7 @@ namespace Grapher.UI
             _modeHintTitle = _root.Q<Label>("mode-hint-title");
             _modeHintDesc = _root.Q<Label>("mode-hint-desc");
 
+            BindFlowNavigation();
             SetupSliderVisualFill();
             RegisterCallbacks();
             ResetState();
@@ -238,11 +274,25 @@ namespace Grapher.UI
                 _diskSlider.UnregisterValueChangedCallback(_sliderChangedCallback);
             }
 
+            if (_flowNavigationButtons != null && _flowNavigationCallbacks != null)
+            {
+                for (var i = 0; i < _flowNavigationButtons.Length; i++)
+                {
+                    if (_flowNavigationButtons[i] != null && _flowNavigationCallbacks[i] != null)
+                    {
+                        _flowNavigationButtons[i].clicked -= _flowNavigationCallbacks[i];
+                    }
+                }
+            }
+
+            _flowScreens = null;
+            _flowNavigationButtons = null;
+            _flowNavigationCallbacks = null;
             _root = null;
         }
 
         /// <summary>
-        /// Đặt lại toàn bộ trạng thái UI về bước 1 (Quét phiếu).
+        /// Đặt lại trạng thái về màn chọn bài và bước AR ban đầu.
         /// </summary>
         public void ResetState()
         {
@@ -266,6 +316,10 @@ namespace Grapher.UI
             UpdateDiskCountUI();
             UpdateViewModeUI();
             ShowStep1();
+            if (_flowScreens != null)
+            {
+                ShowFlowScreen(0);
+            }
         }
 
         public void ShowStep1()
@@ -566,6 +620,59 @@ namespace Grapher.UI
             SetDiskCount(evt.newValue);
         }
 
+        private void BindFlowNavigation()
+        {
+            _flowScreens = new VisualElement[FlowScreenNames.Length];
+            for (var i = 0; i < FlowScreenNames.Length; i++)
+            {
+                _flowScreens[i] = RequireFlowElement<VisualElement>(FlowScreenNames[i]);
+            }
+
+            _flowNavigationButtons = new Button[FlowNavigationButtonNames.Length];
+            _flowNavigationCallbacks = new Action[FlowNavigationButtonNames.Length];
+            for (var i = 0; i < FlowNavigationButtonNames.Length; i++)
+            {
+                _flowNavigationButtons[i] = RequireFlowElement<Button>(FlowNavigationButtonNames[i]);
+                var destinationIndex = FlowNavigationDestinations[i];
+                _flowNavigationCallbacks[i] = () => ShowFlowScreen(destinationIndex);
+                _flowNavigationButtons[i].clicked += _flowNavigationCallbacks[i];
+            }
+        }
+
+        private T RequireFlowElement<T>(string elementName) where T : VisualElement
+        {
+            var element = _root.Q<T>(elementName);
+            if (element == null)
+            {
+                throw new InvalidOperationException($"Không tìm thấy phần tử UI '{elementName}'.");
+            }
+
+            return element;
+        }
+
+        private void ShowFlowScreen(int screenIndex)
+        {
+            if (_flowScreens == null || screenIndex < 0 || screenIndex >= _flowScreens.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(screenIndex));
+            }
+
+            for (var i = 0; i < _flowScreens.Length; i++)
+            {
+                SetElementVisible(_flowScreens[i], i == screenIndex);
+            }
+
+            if (screenIndex == 6 || screenIndex == 7 || screenIndex == 10)
+            {
+                EnsureGraphDrawn();
+                ApplyStep2Layers();
+            }
+            else
+            {
+                HideGraphLayers();
+            }
+        }
+
         private void HandleMinusClicked()
         {
             ButtonFeedbackRequested?.Invoke();
@@ -656,7 +763,13 @@ namespace Grapher.UI
 
         private void EnsureGraphDrawn()
         {
-            if (_graphRenderer == null || _hasDrawnGraph)
+            if (_graphRenderer == null)
+            {
+                Debug.LogError("Không thể vẽ đồ thị WS-01 vì chưa gán GraphRenderer.", this);
+                return;
+            }
+
+            if (_hasDrawnGraph)
             {
                 return;
             }
@@ -666,6 +779,7 @@ namespace Grapher.UI
             if (!string.IsNullOrEmpty(error))
             {
                 ShowFeedback(error);
+                Debug.LogError($"Không thể vẽ đồ thị WS-01: {error}", this);
                 return;
             }
 
@@ -681,6 +795,20 @@ namespace Grapher.UI
 
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Area, true);
+            _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+        }
+
+        private void HideGraphLayers()
+        {
+            if (_graphRenderer == null)
+            {
+                return;
+            }
+
+            _graphRenderer.SetLayerVisible(GraphLayer.Curve, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);

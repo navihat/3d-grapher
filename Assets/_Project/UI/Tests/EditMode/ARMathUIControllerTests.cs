@@ -57,12 +57,62 @@ namespace Grapher.UI.Tests
         public void InitialState_ShowsStep1AndHidesHeaderActionButton()
         {
             Assert.That(_controller.CurrentStep, Is.EqualTo(ARMathUIStep.ScanWorksheet));
+            AssertFlowScreen("screen-lesson-select");
             Assert.That(_root.Q<Label>("header-title").text, Is.EqualTo("1 • Quét phiếu"));
             Assert.That(_root.Q("step-1-panel").ClassListContains("hidden"), Is.False);
             Assert.That(_root.Q("step-2-panel").ClassListContains("hidden"), Is.True);
             Assert.That(_root.Q("step-3-panel").ClassListContains("hidden"), Is.True);
             Assert.That(_root.Q("scan-hint-pill").ClassListContains("hidden"), Is.False);
             Assert.That(_root.Q("header-action-btn").ClassListContains("hidden"), Is.True);
+        }
+
+        [Test]
+        public void FlowTemplateBottomButtons_NavigateThroughAllScreens()
+        {
+            var navigationSteps = new[]
+            {
+                new[] { "mock-start-lesson", "screen-predict-1" },
+                new[] { "mock-next-q1", "screen-predict-2" },
+                new[] { "mock-next-q2", "screen-predict-3" },
+                new[] { "mock-finish-prediction", "screen-scan-worksheet" },
+                new[] { "mock-scan-continue", "screen-select-axis" },
+                new[] { "mock-axis-continue", "screen-observe-graph" },
+                new[] { "mock-next-observe", "screen-observe-regions" },
+                new[] { "mock-view-result", "screen-result" },
+                new[] { "mock-view-details", "screen-answer-details" },
+                new[] { "mock-explore-ar", "screen-ar-explore" },
+                new[] { "mock-back-details", "screen-answer-details" }
+            };
+
+            foreach (var step in navigationSteps)
+            {
+                Submit(_root.Q<Button>(step[0]));
+                AssertFlowScreen(step[1]);
+
+                if (step[0] == "mock-scan-continue")
+                {
+                    Assert.That(_root.Q("flow-axis-ox").ClassListContains("axis-preview-card--selected"), Is.True);
+                    Assert.That(_root.Q("flow-axis-oy").ClassListContains("axis-preview-card--disabled"), Is.True);
+                }
+                else if (step[0] == "mock-axis-continue")
+                {
+                    Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                }
+                else if (step[0] == "mock-view-result")
+                {
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                }
+                else if (step[0] == "mock-explore-ar")
+                {
+                    Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+                    Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+                }
+            }
         }
 
         [Test]
@@ -162,6 +212,32 @@ namespace Grapher.UI.Tests
             using var evt = NavigationSubmitEvent.GetPooled();
             evt.target = target;
             target.SendEvent(evt);
+        }
+
+        private void AssertFlowScreen(string expectedScreenName)
+        {
+            var screenNames = new[]
+            {
+                "screen-lesson-select",
+                "screen-predict-1",
+                "screen-predict-2",
+                "screen-predict-3",
+                "screen-scan-worksheet",
+                "screen-select-axis",
+                "screen-observe-graph",
+                "screen-observe-regions",
+                "screen-result",
+                "screen-answer-details",
+                "screen-ar-explore"
+            };
+
+            foreach (var screenName in screenNames)
+            {
+                Assert.That(
+                    _root.Q<VisualElement>(screenName).ClassListContains("hidden"),
+                    Is.EqualTo(screenName != expectedScreenName),
+                    $"Màn hình {screenName} có trạng thái hiển thị không đúng.");
+            }
         }
 
         private sealed class FakeTargetOrigin : ITargetOrigin
