@@ -7,10 +7,6 @@
 
             <!-- 1. Lesson selection -->
             <ui:VisualElement name="screen-lesson-select" class="template-screen">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="Chọn bài học" class="mock-header-title" />
                 </ui:VisualElement>
@@ -57,10 +53,6 @@
 
             <!-- 2. Prediction question 1 -->
             <ui:VisualElement name="screen-predict-1" class="template-screen hidden">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="WS-01 · Dự đoán" class="mock-header-title" />
                     <ui:Label text="1/3" class="header-counter" />
@@ -106,10 +98,6 @@
 
             <!-- 3. Prediction question 2 -->
             <ui:VisualElement name="screen-predict-2" class="template-screen hidden">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="WS-01 · Dự đoán" class="mock-header-title" />
                     <ui:Label text="2/3" class="header-counter" />
@@ -149,10 +137,6 @@
 
             <!-- 4. Prediction question 3 -->
             <ui:VisualElement name="screen-predict-3" class="template-screen hidden">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="WS-01 · Dự đoán" class="mock-header-title" />
                     <ui:Label text="3/3" class="header-counter" />
@@ -198,22 +182,11 @@
 
             <!-- 5. Scan the matching worksheet -->
             <ui:VisualElement name="screen-scan-worksheet" class="template-screen ar-screen hidden">
-                <ui:VisualElement class="mock-status-bar status-bar-dark">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Label text="Quét phiếu" class="mock-header-title" />
                     <ui:Label text="WS-01" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="scan-viewport">
-                    <ui:VisualElement class="worksheet-preview">
-                        <ui:Label text="3D • GRAPHER" class="worksheet-brand" />
-                        <ui:Label text="WS-01" class="worksheet-code" />
-                        <ui:Label text="y = sin x,  x ∈ [0, 2π]" class="worksheet-formula" />
-                        <ui:VisualElement class="worksheet-sine"><ui:Label text="∿" class="worksheet-wave" /></ui:VisualElement>
-                        <ui:Label text="DỰ ĐOÁN  •  QUAN SÁT  •  GIẢI THÍCH" class="worksheet-footer" />
-                    </ui:VisualElement>
                     <ui:VisualElement class="scan-frame">
                         <ui:VisualElement class="scan-corner scan-corner-tl" />
                         <ui:VisualElement class="scan-corner scan-corner-tr" />
@@ -225,64 +198,16 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="mock-footer mock-footer-overlay">
-                    <ui:VisualElement class="scan-status-pill"><ui:Label text="Mẫu giao diện quét phiếu WS-01" class="scan-status-text" /></ui:VisualElement>
-                    <ui:Button name="mock-scan-continue" text="Tiếp tục" class="mock-primary-button" />
+                    <ui:VisualElement class="scan-status-pill"><ui:Label name="scan-status-text" text="Đưa phiếu WS-01 vào vùng camera rồi nhấn Bắt đầu quét." class="scan-status-text" /></ui:VisualElement>
+                    <ui:Button name="mock-scan-continue" text="Bắt đầu quét" class="mock-primary-button" />
                     <ui:VisualElement class="home-indicator" />
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <!-- 6. Select a supported rotation axis -->
-            <ui:VisualElement name="screen-select-axis" class="template-screen hidden">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
-                <ui:VisualElement class="mock-header">
-                    <ui:Label text="WS-01 · Chọn trục" class="mock-header-title" />
-                    <ui:Label text="Bài 1" class="header-counter" />
-                </ui:VisualElement>
-                <ui:VisualElement class="template-content axis-selection-content">
-                    <ui:Label text="CHỌN TRỤC QUAY" class="eyebrow" />
-                    <ui:Label text="Quay miền quanh trục nào?" class="screen-heading" />
-                    <ui:Label text="Chọn trục để tiếp tục quan sát mô hình của Bài 1." class="axis-selection-description" />
-                    <ui:VisualElement class="axis-preview-cards">
-                        <ui:VisualElement name="flow-axis-ox" class="axis-preview-card axis-preview-card--selected">
-                            <ui:VisualElement class="axis-preview-check"><ui:Label text="✓" class="axis-preview-check-mark" /></ui:VisualElement>
-                            <ui:VisualElement class="axis-preview-icon">
-                                <ui:VisualElement class="axis-icon axis-icon--ox" />
-                                <ui:Label text="Ox" class="axis-preview-tag" />
-                            </ui:VisualElement>
-                            <ui:Label text="Quay quanh trục Ox" class="axis-preview-title" />
-                            <ui:Label text="Đang hỗ trợ" class="axis-preview-status axis-preview-status--enabled" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="flow-axis-oy" class="axis-preview-card axis-preview-card--disabled">
-                            <ui:VisualElement class="axis-preview-icon">
-                                <ui:VisualElement class="axis-icon axis-icon--oy" />
-                                <ui:Label text="Oy" class="axis-preview-tag" />
-                            </ui:VisualElement>
-                            <ui:Label text="Quay quanh trục Oy" class="axis-preview-title" />
-                            <ui:Label text="Chưa hỗ trợ" class="axis-preview-status" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="info-note">
-                        <ui:Label text="ⓘ" class="note-icon" />
-                        <ui:Label text="Hiện chỉ có thể tiếp tục với trục Ox." class="note-copy" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement class="mock-footer">
-                    <ui:Button name="mock-axis-continue" text="Quan sát đồ thị" class="mock-primary-button" />
-                    <ui:VisualElement class="home-indicator" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-
-            <!-- 7. Observe the graph and two signed regions -->
+            <!-- 6. Observe the real graph, then choose its rotation axis -->
             <ui:VisualElement name="screen-observe-graph" class="template-screen ar-screen hidden">
-                <ui:VisualElement class="mock-status-bar status-bar-dark">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header mock-header-overlay">
-                    <ui:Label text="Đồ thị &amp; miền" class="mock-header-title" />
+                    <ui:Label text="Đồ thị &amp; Chọn trục" class="mock-header-title" />
                     <ui:Label text="WS-01" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="observe-viewport">
@@ -295,6 +220,25 @@
                         <ui:Label text="QUAN SÁT" class="observe-hint-title" />
                         <ui:Label text="Đồ thị cắt Ox tại x = π. Hai miền nằm hai phía của trục hoành." class="observe-hint-copy" />
                     </ui:VisualElement>
+                    <ui:Label text="CHỌN TRỤC QUAY" class="axis-choice-heading" />
+                    <ui:VisualElement class="axis-preview-cards flow-axis-cards">
+                        <ui:Button name="flow-axis-ox" text="" class="axis-preview-card flow-axis-card">
+                            <ui:VisualElement class="axis-preview-icon">
+                                <ui:VisualElement class="axis-icon axis-icon--ox" />
+                                <ui:Label text="Ox" class="axis-preview-tag" />
+                            </ui:VisualElement>
+                            <ui:Label text="Quay quanh trục Ox" class="axis-preview-title" />
+                            <ui:Label text="Đang hỗ trợ" class="axis-preview-status axis-preview-status--enabled" />
+                        </ui:Button>
+                        <ui:Button name="flow-axis-oy" text="" class="axis-preview-card axis-preview-card--disabled flow-axis-card">
+                            <ui:VisualElement class="axis-preview-icon">
+                                <ui:VisualElement class="axis-icon axis-icon--oy" />
+                                <ui:Label text="Oy" class="axis-preview-tag" />
+                            </ui:VisualElement>
+                            <ui:Label text="Quay quanh trục Oy" class="axis-preview-title" />
+                            <ui:Label text="Chưa hỗ trợ" class="axis-preview-status" />
+                        </ui:Button>
+                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="mock-footer">
                     <ui:Button name="mock-next-observe" text="Tiếp tục quan sát" class="mock-primary-button" />
@@ -304,10 +248,6 @@
 
             <!-- 7. Compare the regions in AR -->
             <ui:VisualElement name="screen-observe-regions" class="template-screen ar-screen hidden">
-                <ui:VisualElement class="mock-status-bar status-bar-dark">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Label text="Quan sát hai miền" class="mock-header-title" />
                     <ui:Label text="AR" class="header-counter" />
@@ -340,10 +280,6 @@
 
             <!-- 8. Submitted prediction result -->
             <ui:VisualElement name="screen-result" class="template-screen hidden">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="WS-01 · Kết quả" class="mock-header-title" />
                 </ui:VisualElement>
@@ -352,10 +288,10 @@
                     <ui:Label text="Đã hoàn thành!" class="result-heading" />
                     <ui:Label text="Dự đoán WS-01" class="result-subheading" />
                     <ui:VisualElement class="result-summary-card">
-                        <ui:Label text="3" class="result-count" />
-                        <ui:Label text="câu hỏi đã trả lời" class="result-caption" />
+                        <ui:Label name="result-score" text="0/3" class="result-count" />
+                        <ui:Label text="câu trả lời đúng" class="result-caption" />
                         <ui:VisualElement class="result-divider" />
-                        <ui:Label text="Tiếp tục xem lại dự đoán và lời giải." class="result-message" />
+                        <ui:Label name="result-message" text="0/3 câu đã trả lời." class="result-message" />
                     </ui:VisualElement>
                     <ui:VisualElement class="info-note result-note">
                         <ui:Label text="ⓘ" class="note-icon" />
@@ -370,10 +306,6 @@
 
             <!-- 9. Review all three answers -->
             <ui:VisualElement name="screen-answer-details" class="template-screen hidden">
-                <ui:VisualElement class="mock-status-bar">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="WS-01 · Chi tiết" class="mock-header-title" />
                     <ui:Label text="3 câu" class="header-counter" />
@@ -382,29 +314,35 @@
                     <ui:VisualElement class="detail-question-card">
                         <ui:Label text="CÂU 1" class="detail-eyebrow" />
                         <ui:Label text="Kết luận S = 0 là sai vì phần miền dưới Ox vẫn có diện tích dương." class="detail-question" />
-                        <ui:VisualElement class="correct-answer">
-                            <ui:Label text="B" class="correct-letter" />
-                            <ui:Label text="Sai, vì S &gt; 0" class="correct-copy" />
-                            <ui:Label text="✓" class="correct-check" />
+                        <ui:Label name="detail-q1-status" text="Chưa trả lời" class="detail-result-status" />
+                        <ui:VisualElement name="detail-q1-review" class="correct-answer answer-review--unanswered">
+                            <ui:Label name="detail-q1-letter" text="—" class="correct-letter" />
+                            <ui:Label name="detail-q1-selected" text="Bạn chưa chọn đáp án." class="correct-copy" />
+                            <ui:Label name="detail-q1-icon" text="—" class="correct-check" />
                         </ui:VisualElement>
+                        <ui:Label name="detail-q1-correct" text="Đáp án đúng: —" class="detail-correct-answer" />
                     </ui:VisualElement>
                     <ui:VisualElement class="detail-question-card">
                         <ui:Label text="CÂU 2" class="detail-eyebrow" />
                         <ui:Label text="Diện tích cả miền gồm hai phần đối xứng bằng nhau." class="detail-question" />
-                        <ui:VisualElement class="correct-answer">
-                            <ui:Label text="D" class="correct-letter" />
-                            <ui:Label text="S = 2S₁" class="correct-copy" />
-                            <ui:Label text="✓" class="correct-check" />
+                        <ui:Label name="detail-q2-status" text="Chưa trả lời" class="detail-result-status" />
+                        <ui:VisualElement name="detail-q2-review" class="correct-answer answer-review--unanswered">
+                            <ui:Label name="detail-q2-letter" text="—" class="correct-letter" />
+                            <ui:Label name="detail-q2-selected" text="Bạn chưa chọn đáp án." class="correct-copy" />
+                            <ui:Label name="detail-q2-icon" text="—" class="correct-check" />
                         </ui:VisualElement>
+                        <ui:Label name="detail-q2-correct" text="Đáp án đúng: —" class="detail-correct-answer" />
                     </ui:VisualElement>
                     <ui:VisualElement class="detail-question-card">
                         <ui:Label text="CÂU 3" class="detail-eyebrow" />
                         <ui:Label text="Tích phân có dấu cộng đại số; diện tích cộng độ lớn hai miền." class="detail-question" />
-                        <ui:VisualElement class="correct-answer">
-                            <ui:Label text="A" class="correct-letter" />
-                            <ui:Label text="Hai phần trái dấu triệt tiêu" class="correct-copy" />
-                            <ui:Label text="✓" class="correct-check" />
+                        <ui:Label name="detail-q3-status" text="Chưa trả lời" class="detail-result-status" />
+                        <ui:VisualElement name="detail-q3-review" class="correct-answer answer-review--unanswered">
+                            <ui:Label name="detail-q3-letter" text="—" class="correct-letter" />
+                            <ui:Label name="detail-q3-selected" text="Bạn chưa chọn đáp án." class="correct-copy" />
+                            <ui:Label name="detail-q3-icon" text="—" class="correct-check" />
                         </ui:VisualElement>
+                        <ui:Label name="detail-q3-correct" text="Đáp án đúng: —" class="detail-correct-answer" />
                     </ui:VisualElement>
                     <ui:VisualElement class="explanation-card">
                         <ui:Label text="GHI NHỚ" class="detail-eyebrow" />
@@ -420,16 +358,12 @@
 
             <!-- 10. AR exploration controls -->
             <ui:VisualElement name="screen-ar-explore" class="template-screen ar-screen hidden">
-                <ui:VisualElement class="mock-status-bar status-bar-dark">
-                    <ui:Label text="9:53" class="status-time" />
-                    <ui:Label text="●  ▰  ▴" class="status-icons" />
-                </ui:VisualElement>
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Label text="Khám phá AR" class="mock-header-title" />
                     <ui:Label text="WS-01" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="explore-viewport">
-                    <ui:VisualElement class="explore-graph-card">
+                    <ui:VisualElement class="explore-graph-card hidden">
                         <ui:Label text="y = sin x" class="ar-graph-equation" />
                         <ui:VisualElement class="ar-graph explore-graph">
                             <ui:VisualElement class="large-graph-axis-x" />
@@ -441,13 +375,15 @@
                     </ui:VisualElement>
                     <ui:VisualElement class="explore-controls">
                         <ui:VisualElement class="explore-tabs">
-                            <ui:Button name="mock-tab-whole" text="Toàn miền" class="explore-tab explore-tab-active" />
-                            <ui:Button name="mock-tab-top" text="Phần trên" class="explore-tab" />
-                            <ui:Button name="mock-tab-bottom" text="Phần dưới" class="explore-tab" />
+                            <ui:Button name="mock-tab-whole" text="Miền" class="explore-tab" />
+                            <ui:Button name="mock-tab-top" text="Khối" class="explore-tab explore-tab-active" />
+                            <ui:Button name="mock-tab-bottom" text="Đĩa" class="explore-tab" />
                         </ui:VisualElement>
-                        <ui:Label text="Vị trí x trên đồ thị" class="control-title" />
-                        <ui:VisualElement class="fake-slider"><ui:VisualElement class="fake-slider-fill" /><ui:VisualElement class="fake-slider-knob" /></ui:VisualElement>
-                        <ui:VisualElement class="slider-endpoints"><ui:Label text="0" class="endpoint-label" /><ui:Label text="2π" class="endpoint-label" /></ui:VisualElement>
+                        <ui:VisualElement name="explore-disk-controls" class="explore-disk-controls hidden">
+                            <ui:Label name="explore-disk-label" text="Số đĩa: n = 12" class="control-title" />
+                            <ui:SliderInt name="explore-disk-slider" low-value="4" high-value="32" value="12" show-input-field="false" class="disk-slider" />
+                            <ui:VisualElement class="slider-endpoints"><ui:Label text="4" class="endpoint-label" /><ui:Label text="32" class="endpoint-label" /></ui:VisualElement>
+                        </ui:VisualElement>
                         <ui:VisualElement class="hotspot-note">
                             <ui:Label text="i" class="hotspot-icon" />
                             <ui:Label text="Chạm vào đồ thị để xem giá trị hàm số và cận." class="hotspot-copy" />
@@ -455,10 +391,11 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="mock-footer">
-                    <ui:Button name="mock-back-details" text="Quay lại chi tiết" class="mock-secondary-button" />
+                    <ui:Button name="mock-back-details" text="Về chọn bài học" class="mock-secondary-button" />
                     <ui:VisualElement class="home-indicator" />
                 </ui:VisualElement>
             </ui:VisualElement>
+
         </ui:VisualElement>
 
         <!-- Existing AR controller UI retained for compatibility; enable this template when its flow is connected. -->

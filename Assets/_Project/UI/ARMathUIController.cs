@@ -13,6 +13,10 @@ namespace Grapher.UI
         public const int MinDiskCount = 4;
         public const int MaxDiskCount = 32;
         public const int DefaultDiskCount = 12;
+        private const int QuestionCount = 3;
+
+        private static readonly int[] CorrectAnswerIndexes = { 1, 3, 0 };
+        private static readonly int[] AnswerOptionCounts = { 3, 4, 4 };
 
         private static readonly string[] FlowScreenNames =
         {
@@ -21,7 +25,6 @@ namespace Grapher.UI
             "screen-predict-2",
             "screen-predict-3",
             "screen-scan-worksheet",
-            "screen-select-axis",
             "screen-observe-graph",
             "screen-observe-regions",
             "screen-result",
@@ -36,7 +39,6 @@ namespace Grapher.UI
             "mock-next-q2",
             "mock-finish-prediction",
             "mock-scan-continue",
-            "mock-axis-continue",
             "mock-next-observe",
             "mock-view-result",
             "mock-view-details",
@@ -44,13 +46,29 @@ namespace Grapher.UI
             "mock-back-details"
         };
 
-        private static readonly int[] FlowNavigationDestinations = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9 };
+        private static readonly int[] FlowNavigationDestinations = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 };
 
         private const string HiddenClass = "hidden";
         private const string AxisSelectedClass = "axis-card--selected";
         private const string SegmentActiveClass = "segment-btn--active";
+        private const string ExploreTabActiveClass = "explore-tab-active";
         private const string IconSettingsClass = "icon-settings";
         private const string IconMenuClass = "icon-menu";
+        private const string LessonSelectedClass = "lesson-card--selected";
+        private const string AnswerSelectedClass = "answer-option--selected";
+        private const string AnswerReviewCorrectClass = "answer-review--correct";
+        private const string AnswerReviewIncorrectClass = "answer-review--incorrect";
+        private const string AnswerReviewUnansweredClass = "answer-review--unanswered";
+        private const string DetailStatusCorrectClass = "detail-result-status--correct";
+        private const string DetailStatusIncorrectClass = "detail-result-status--incorrect";
+        private const string FlowAxisSelectedClass = "axis-preview-card--selected";
+        private const string Ws01TargetId = "WS-01";
+        private const int FlowScanScreenIndex = 4;
+        private const int FlowGraphScreenIndex = 5;
+        private const int FlowRegionsScreenIndex = 6;
+        private const int FlowResultScreenIndex = 7;
+        private const int FlowDetailsScreenIndex = 8;
+        private const int FlowExploreScreenIndex = 9;
 
         [Header("UI Toolkit")]
         [SerializeField] private UIDocument _uiDocument;
@@ -62,16 +80,25 @@ namespace Grapher.UI
         [SerializeField] private MonoBehaviour _graphRendererSource;
 
         [Header("Cấu hình mặc định")]
-        [SerializeField] private string _defaultExpression = "x";
+        [SerializeField] private string _defaultExpression = "sin(x)";
         [SerializeField] private float _defaultA = 0f;
-        [SerializeField] private float _defaultB = 2f;
+        [SerializeField] private float _defaultB = 6.283185f;
         [SerializeField, Range(MinDiskCount, MaxDiskCount)] private int _defaultDiskCount = DefaultDiskCount;
         [SerializeField] private bool _autoAdvanceWhenTracked = true;
 
         private ITargetOrigin _targetOrigin;
         private IGraphRenderer _graphRenderer;
         private bool _hasDrawnGraph;
+        private bool _hasScannedSelectedWorksheet;
+        private bool _flowAxisConfirmed;
         private bool _wasTracked;
+        private bool _hasStarted;
+        private string _selectedWorksheetId;
+        private string _selectedExpression;
+        private float _selectedA;
+        private float _selectedB;
+        private int _currentFlowScreenIndex;
+        private readonly int[] _selectedAnswerIndexes = { -1, -1, -1 };
 
         private VisualElement _root;
         private Label _headerTitle;
@@ -111,6 +138,30 @@ namespace Grapher.UI
         private VisualElement[] _flowScreens;
         private Button[] _flowNavigationButtons;
         private Action[] _flowNavigationCallbacks;
+        private Button _lesson1Button;
+        private Button _lesson2Button;
+        private Button _lesson3Button;
+        private Label _flowScanStatus;
+        private Button _flowAxisOxButton;
+        private Button _flowAxisOyButton;
+        private Button _flowNextObserveButton;
+        private Button _exploreTabAreaButton;
+        private Button _exploreTabGraphButton;
+        private Button _exploreTabDisksButton;
+        private VisualElement _exploreDiskControls;
+        private SliderInt _exploreDiskSlider;
+        private Label _exploreDiskLabel;
+        private int _activeExploreTabIndex = 1;
+        private Button[][] _answerOptionButtons;
+        private Action[][] _answerOptionCallbacks;
+        private Label[] _detailStatusLabels;
+        private VisualElement[] _detailReviewElements;
+        private Label[] _detailSelectedLabels;
+        private Label[] _detailCorrectLabels;
+        private Label[] _detailLetterLabels;
+        private Label[] _detailIconLabels;
+        private Label _resultScoreLabel;
+        private Label _resultMessageLabel;
 
         private EventCallback<ChangeEvent<int>> _sliderChangedCallback;
 
@@ -121,6 +172,7 @@ namespace Grapher.UI
         public int DiskCount { get; private set; } = DefaultDiskCount;
         public bool IsScanning { get; private set; }
         public bool IsMenuOpen { get; private set; }
+        public string SelectedWorksheetId => _selectedWorksheetId;
 
         public event Action<ARMathUIStep> StepChanged;
         public event Action<RotationAxisOption> AxisSelected;
@@ -152,15 +204,29 @@ namespace Grapher.UI
 
         private void OnEnable()
         {
-            if (_uiDocument != null && _uiDocument.rootVisualElement != null)
+            if (_hasStarted)
             {
-                Bind(_uiDocument.rootVisualElement);
+                BindUiDocument();
             }
+        }
+
+        private void Start()
+        {
+            _hasStarted = true;
+            BindUiDocument();
         }
 
         private void OnDisable()
         {
             Unbind();
+        }
+
+        private void BindUiDocument()
+        {
+            if (_uiDocument != null && _uiDocument.rootVisualElement != null)
+            {
+                Bind(_uiDocument.rootVisualElement);
+            }
         }
 
         private void Update()
@@ -170,16 +236,11 @@ namespace Grapher.UI
                 return;
             }
 
-            var isTracked = _targetOrigin.IsTracked;
+            var isTracked = IsSelectedWorksheetTracked;
             if (isTracked != _wasTracked)
             {
                 _wasTracked = isTracked;
                 HandleTrackingChanged(isTracked);
-            }
-            else if (IsScanning && _autoAdvanceWhenTracked && isTracked && CurrentStep == ARMathUIStep.ScanWorksheet)
-            {
-                IsScanning = false;
-                ShowStep2();
             }
         }
 
@@ -190,7 +251,7 @@ namespace Grapher.UI
         {
             _targetOrigin = targetOrigin;
             _graphRenderer = graphRenderer;
-            _wasTracked = _targetOrigin != null && _targetOrigin.IsTracked;
+            _wasTracked = IsSelectedWorksheetTracked;
         }
 
         /// <summary>
@@ -238,8 +299,27 @@ namespace Grapher.UI
             _modeHintCard = _root.Q<VisualElement>("mode-hint-card");
             _modeHintTitle = _root.Q<Label>("mode-hint-title");
             _modeHintDesc = _root.Q<Label>("mode-hint-desc");
+            _resultScoreLabel = RequireFlowElement<Label>("result-score");
+            _resultMessageLabel = RequireFlowElement<Label>("result-message");
+            _detailStatusLabels = new Label[QuestionCount];
+            _detailReviewElements = new VisualElement[QuestionCount];
+            _detailSelectedLabels = new Label[QuestionCount];
+            _detailCorrectLabels = new Label[QuestionCount];
+            _detailLetterLabels = new Label[QuestionCount];
+            _detailIconLabels = new Label[QuestionCount];
+            for (var questionIndex = 0; questionIndex < QuestionCount; questionIndex++)
+            {
+                var questionNumber = questionIndex + 1;
+                _detailStatusLabels[questionIndex] = RequireFlowElement<Label>($"detail-q{questionNumber}-status");
+                _detailReviewElements[questionIndex] = RequireFlowElement<VisualElement>($"detail-q{questionNumber}-review");
+                _detailSelectedLabels[questionIndex] = RequireFlowElement<Label>($"detail-q{questionNumber}-selected");
+                _detailCorrectLabels[questionIndex] = RequireFlowElement<Label>($"detail-q{questionNumber}-correct");
+                _detailLetterLabels[questionIndex] = RequireFlowElement<Label>($"detail-q{questionNumber}-letter");
+                _detailIconLabels[questionIndex] = RequireFlowElement<Label>($"detail-q{questionNumber}-icon");
+            }
 
             BindFlowNavigation();
+            BindAnswerOptions();
             SetupSliderVisualFill();
             RegisterCallbacks();
             ResetState();
@@ -268,6 +348,14 @@ namespace Grapher.UI
             if (_headerActionBtn != null) _headerActionBtn.clicked -= HandleHeaderActionClicked;
             if (_btnRescan != null) _btnRescan.clicked -= HandleRescanClicked;
             if (_btnResetGraph != null) _btnResetGraph.clicked -= HandleResetGraphClicked;
+            if (_lesson1Button != null) _lesson1Button.clicked -= HandleLesson1Selected;
+            if (_lesson2Button != null) _lesson2Button.clicked -= HandleUnsupportedLessonSelected;
+            if (_lesson3Button != null) _lesson3Button.clicked -= HandleUnsupportedLessonSelected;
+            if (_flowAxisOxButton != null) _flowAxisOxButton.clicked -= HandleFlowAxisOxClicked;
+            if (_exploreTabAreaButton != null) _exploreTabAreaButton.clicked -= HandleExploreAreaClicked;
+            if (_exploreTabGraphButton != null) _exploreTabGraphButton.clicked -= HandleExploreGraphClicked;
+            if (_exploreTabDisksButton != null) _exploreTabDisksButton.clicked -= HandleExploreDisksClicked;
+            _exploreDiskSlider?.UnregisterValueChangedCallback(HandleExploreDiskSliderChanged);
 
             if (_diskSlider != null && _sliderChangedCallback != null)
             {
@@ -285,9 +373,44 @@ namespace Grapher.UI
                 }
             }
 
+            if (_answerOptionButtons != null && _answerOptionCallbacks != null)
+            {
+                for (var questionIndex = 0; questionIndex < _answerOptionButtons.Length; questionIndex++)
+                {
+                    for (var answerIndex = 0; answerIndex < _answerOptionButtons[questionIndex].Length; answerIndex++)
+                    {
+                        _answerOptionButtons[questionIndex][answerIndex].clicked -=
+                            _answerOptionCallbacks[questionIndex][answerIndex];
+                    }
+                }
+            }
+
             _flowScreens = null;
             _flowNavigationButtons = null;
             _flowNavigationCallbacks = null;
+            _answerOptionButtons = null;
+            _answerOptionCallbacks = null;
+            _lesson1Button = null;
+            _lesson2Button = null;
+            _lesson3Button = null;
+            _flowScanStatus = null;
+            _flowAxisOxButton = null;
+            _flowAxisOyButton = null;
+            _flowNextObserveButton = null;
+            _exploreTabAreaButton = null;
+            _exploreTabGraphButton = null;
+            _exploreTabDisksButton = null;
+            _exploreDiskControls = null;
+            _exploreDiskSlider = null;
+            _exploreDiskLabel = null;
+            _detailStatusLabels = null;
+            _detailReviewElements = null;
+            _detailSelectedLabels = null;
+            _detailCorrectLabels = null;
+            _detailLetterLabels = null;
+            _detailIconLabels = null;
+            _resultScoreLabel = null;
+            _resultMessageLabel = null;
             _root = null;
         }
 
@@ -302,6 +425,16 @@ namespace Grapher.UI
             ActiveViewMode = SolidViewMode.Disks;
             DiskCount = Mathf.Clamp(_defaultDiskCount, MinDiskCount, MaxDiskCount);
             _hasDrawnGraph = false;
+            _hasScannedSelectedWorksheet = false;
+            ResetFlowAxisSelection();
+            _selectedWorksheetId = null;
+            _selectedExpression = null;
+            _selectedA = 0f;
+            _selectedB = 0f;
+            ResetAnswerSelections();
+            _lesson1Button?.RemoveFromClassList(LessonSelectedClass);
+            _lesson2Button?.RemoveFromClassList(LessonSelectedClass);
+            _lesson3Button?.RemoveFromClassList(LessonSelectedClass);
 
             if (_diskSlider != null)
             {
@@ -325,6 +458,9 @@ namespace Grapher.UI
         public void ShowStep1()
         {
             CurrentStep = ARMathUIStep.ScanWorksheet;
+            IsScanning = false;
+            _hasScannedSelectedWorksheet = false;
+            ResetFlowAxisSelection();
             SetPopoverMenuOpen(false);
             ClearFeedback();
 
@@ -370,8 +506,14 @@ namespace Grapher.UI
             }
 
             SetHeaderIcon(isMenuIcon: false);
-            EnsureGraphDrawn();
-            ApplyStep2Layers();
+            if (EnsureGraphDrawn())
+            {
+                ApplyStep2Layers();
+            }
+            else
+            {
+                HideGraphLayers();
+            }
             UpdateAxisCardsUI();
             StepChanged?.Invoke(CurrentStep);
         }
@@ -395,10 +537,16 @@ namespace Grapher.UI
             }
 
             SetHeaderIcon(isMenuIcon: true);
-            EnsureGraphDrawn();
-            UpdateDiskCountUI();
-            UpdateViewModeUI();
-            ApplyStep3Layers();
+            if (EnsureGraphDrawn())
+            {
+                UpdateDiskCountUI();
+                UpdateViewModeUI();
+                ApplyStep3Layers();
+            }
+            else
+            {
+                HideGraphLayers();
+            }
             StepChanged?.Invoke(CurrentStep);
         }
 
@@ -442,10 +590,28 @@ namespace Grapher.UI
                 _diskSlider.SetValueWithoutNotify(clamped);
             }
 
+            if (_exploreDiskSlider != null && _exploreDiskSlider.value != clamped)
+            {
+                _exploreDiskSlider.SetValueWithoutNotify(clamped);
+            }
+
+            if (_exploreDiskLabel != null)
+            {
+                _exploreDiskLabel.text = $"Số đĩa: n = {DiskCount}";
+            }
+
             UpdateDiskCountUI();
 
-            if (CurrentStep == ARMathUIStep.ExploreSolid && ActiveViewMode == SolidViewMode.Disks && _graphRenderer != null)
+            var isFlowExploreDisks = _currentFlowScreenIndex == 9 && _activeExploreTabIndex == 2;
+            var isLegacyDisks = CurrentStep == ARMathUIStep.ExploreSolid && ActiveViewMode == SolidViewMode.Disks;
+            if ((isFlowExploreDisks || isLegacyDisks) && _graphRenderer != null)
             {
+                if (_targetOrigin != null && !IsSelectedWorksheetTracked)
+                {
+                    ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
+                    return;
+                }
+
                 var error = _graphRenderer.SetDiskCount(DiskCount);
                 if (!string.IsNullOrEmpty(error))
                 {
@@ -558,10 +724,9 @@ namespace Grapher.UI
         {
             ButtonFeedbackRequested?.Invoke();
 
-            if (_targetOrigin == null || _targetOrigin.IsTracked)
+            if (!HasSelectedWs01)
             {
-                IsScanning = false;
-                ShowStep2();
+                ShowFeedback("Hãy chọn Bài 1 (WS-01) trước khi quét phiếu.");
                 return;
             }
 
@@ -569,6 +734,15 @@ namespace Grapher.UI
             if (_scanHintText != null)
             {
                 _scanHintText.text = "Đang tìm mã trên phiếu...";
+            }
+
+            if (IsSelectedWorksheetTracked)
+            {
+                CompleteSelectedWorksheetScan();
+            }
+            else
+            {
+                ShowFeedback("Chưa nhận diện WS-01. Hãy đưa đúng phiếu vào vùng camera.");
             }
         }
 
@@ -587,6 +761,12 @@ namespace Grapher.UI
         private void HandleContinueClicked()
         {
             ButtonFeedbackRequested?.Invoke();
+
+            if (!_hasScannedSelectedWorksheet)
+            {
+                ShowFeedback("Hãy quét đúng marker WS-01 trước khi tiếp tục.");
+                return;
+            }
 
             if (SelectedAxis == RotationAxisOption.Oy && _graphRenderer != null)
             {
@@ -632,10 +812,70 @@ namespace Grapher.UI
             _flowNavigationCallbacks = new Action[FlowNavigationButtonNames.Length];
             for (var i = 0; i < FlowNavigationButtonNames.Length; i++)
             {
-                _flowNavigationButtons[i] = RequireFlowElement<Button>(FlowNavigationButtonNames[i]);
+                var buttonName = FlowNavigationButtonNames[i];
+                _flowNavigationButtons[i] = RequireFlowElement<Button>(buttonName);
                 var destinationIndex = FlowNavigationDestinations[i];
-                _flowNavigationCallbacks[i] = () => ShowFlowScreen(destinationIndex);
+                _flowNavigationCallbacks[i] = buttonName switch
+                {
+                    "mock-start-lesson" => HandleStartLessonFlow,
+                    "mock-scan-continue" => HandleFlowScanContinue,
+                    "mock-next-observe" => HandleFlowAxisContinue,
+                    _ => () => ShowFlowScreen(destinationIndex)
+                };
                 _flowNavigationButtons[i].clicked += _flowNavigationCallbacks[i];
+            }
+
+            _lesson1Button = RequireFlowElement<Button>("mock-lesson-1");
+            _lesson2Button = RequireFlowElement<Button>("mock-lesson-2");
+            _lesson3Button = RequireFlowElement<Button>("mock-lesson-3");
+            _flowScanStatus = RequireFlowElement<Label>("scan-status-text");
+            _lesson1Button.clicked += HandleLesson1Selected;
+            _lesson2Button.clicked += HandleUnsupportedLessonSelected;
+            _lesson3Button.clicked += HandleUnsupportedLessonSelected;
+            _flowAxisOxButton = RequireFlowElement<Button>("flow-axis-ox");
+            _flowAxisOyButton = RequireFlowElement<Button>("flow-axis-oy");
+            _flowNextObserveButton = RequireFlowElement<Button>("mock-next-observe");
+            _flowAxisOxButton.clicked += HandleFlowAxisOxClicked;
+            _flowAxisOyButton.SetEnabled(false);
+            _flowNextObserveButton.SetEnabled(false);
+
+            _exploreTabAreaButton = RequireFlowElement<Button>("mock-tab-whole");
+            _exploreTabGraphButton = RequireFlowElement<Button>("mock-tab-top");
+            _exploreTabDisksButton = RequireFlowElement<Button>("mock-tab-bottom");
+            _exploreTabAreaButton.clicked += HandleExploreAreaClicked;
+            _exploreTabGraphButton.clicked += HandleExploreGraphClicked;
+            _exploreTabDisksButton.clicked += HandleExploreDisksClicked;
+            _exploreDiskControls = RequireFlowElement<VisualElement>("explore-disk-controls");
+            _exploreDiskSlider = RequireFlowElement<SliderInt>("explore-disk-slider");
+            _exploreDiskLabel = RequireFlowElement<Label>("explore-disk-label");
+            _exploreDiskSlider.lowValue = MinDiskCount;
+            _exploreDiskSlider.highValue = MaxDiskCount;
+            _exploreDiskSlider.SetValueWithoutNotify(DiskCount);
+            _exploreDiskSlider.RegisterValueChangedCallback(HandleExploreDiskSliderChanged);
+            UpdateExploreTabUI();
+        }
+
+        private void BindAnswerOptions()
+        {
+            _answerOptionButtons = new Button[QuestionCount][];
+            _answerOptionCallbacks = new Action[QuestionCount][];
+
+            for (var questionIndex = 0; questionIndex < QuestionCount; questionIndex++)
+            {
+                _answerOptionButtons[questionIndex] = new Button[AnswerOptionCounts[questionIndex]];
+                _answerOptionCallbacks[questionIndex] = new Action[AnswerOptionCounts[questionIndex]];
+
+                for (var answerIndex = 0; answerIndex < AnswerOptionCounts[questionIndex]; answerIndex++)
+                {
+                    var question = questionIndex;
+                    var answer = answerIndex;
+                    var optionName = $"mock-q{question + 1}-{(char)('a' + answer)}";
+                    var button = RequireFlowElement<Button>(optionName);
+                    Action callback = () => SelectAnswer(question, answer);
+                    _answerOptionButtons[questionIndex][answerIndex] = button;
+                    _answerOptionCallbacks[questionIndex][answerIndex] = callback;
+                    button.clicked += callback;
+                }
             }
         }
 
@@ -662,14 +902,360 @@ namespace Grapher.UI
                 SetElementVisible(_flowScreens[i], i == screenIndex);
             }
 
-            if (screenIndex == 6 || screenIndex == 7 || screenIndex == 10)
+            _currentFlowScreenIndex = screenIndex;
+            if (screenIndex == 0)
             {
-                EnsureGraphDrawn();
-                ApplyStep2Layers();
+                _graphRenderer?.Clear();
+            }
+            else if (screenIndex == 9)
+            {
+                ApplyExploreModeToGraph();
+            }
+
+            if (screenIndex == FlowScanScreenIndex)
+            {
+                IsScanning = false;
+                SetFlowScanStatus("Đưa phiếu WS-01 vào vùng camera rồi nhấn Bắt đầu quét.");
+            }
+            else if (screenIndex == FlowResultScreenIndex)
+            {
+                UpdateAnswerSummary();
+            }
+            else if (screenIndex == FlowDetailsScreenIndex)
+            {
+                UpdateAnswerDetails();
+            }
+
+            if (screenIndex == FlowGraphScreenIndex || screenIndex == FlowRegionsScreenIndex || screenIndex == FlowExploreScreenIndex)
+            {
+                if (_hasScannedSelectedWorksheet && EnsureGraphDrawn())
+                {
+                    if (_flowAxisConfirmed)
+                    {
+                        ApplyFlowSolidLayers();
+                    }
+                    else if (screenIndex != FlowRegionsScreenIndex)
+                    {
+                        ApplyStep2Layers();
+                    }
+                    else
+                    {
+                        HideGraphLayers();
+                    }
+                }
+                else
+                {
+                    HideGraphLayers();
+                }
             }
             else
             {
                 HideGraphLayers();
+            }
+        }
+
+        private void HandleLesson1Selected()
+        {
+            ButtonFeedbackRequested?.Invoke();
+            _selectedWorksheetId = Ws01TargetId;
+            _selectedExpression = _defaultExpression;
+            _selectedA = _defaultA;
+            _selectedB = _defaultB;
+            _hasDrawnGraph = false;
+            _hasScannedSelectedWorksheet = false;
+            ResetFlowAxisSelection();
+            ResetAnswerSelections();
+            IsScanning = false;
+            _lesson1Button?.AddToClassList(LessonSelectedClass);
+            _lesson2Button?.RemoveFromClassList(LessonSelectedClass);
+            _lesson3Button?.RemoveFromClassList(LessonSelectedClass);
+            _graphRenderer?.Clear();
+            HideGraphLayers();
+            ClearFeedback();
+        }
+
+        private void HandleUnsupportedLessonSelected()
+        {
+            ButtonFeedbackRequested?.Invoke();
+            _selectedWorksheetId = null;
+            _selectedExpression = null;
+            _hasDrawnGraph = false;
+            _hasScannedSelectedWorksheet = false;
+            IsScanning = false;
+            _lesson1Button?.RemoveFromClassList(LessonSelectedClass);
+            _lesson2Button?.RemoveFromClassList(LessonSelectedClass);
+            _lesson3Button?.RemoveFromClassList(LessonSelectedClass);
+            _graphRenderer?.Clear();
+            HideGraphLayers();
+            ShowFeedback("Hiện tại ứng dụng chỉ hỗ trợ Bài 1 (WS-01).");
+        }
+
+        private void HandleStartLessonFlow()
+        {
+            if (!HasSelectedWs01)
+            {
+                ShowFeedback("Hãy chọn Bài 1 (WS-01) trước khi bắt đầu.");
+                return;
+            }
+
+            ClearFeedback();
+            ShowFlowScreen(1);
+        }
+
+        private void HandleFlowScanContinue()
+        {
+            if (!HasSelectedWs01)
+            {
+                ShowFeedback("Chưa chọn bài tập. Hãy quay lại và chọn Bài 1 (WS-01).");
+                return;
+            }
+
+            IsScanning = true;
+            SetFlowScanStatus("Đang tìm marker WS-01...");
+            if (IsSelectedWorksheetTracked)
+            {
+                CompleteSelectedWorksheetScan();
+            }
+            else
+            {
+                ShowFeedback("Chưa nhận diện WS-01. Hãy đưa đúng phiếu vào vùng camera.");
+            }
+        }
+
+        private void HandleFlowAxisContinue()
+        {
+            if (!_hasScannedSelectedWorksheet)
+            {
+                ShowFeedback("Hãy quét đúng marker WS-01 trước khi xem đồ thị.");
+                return;
+            }
+
+            if (!_flowAxisConfirmed)
+            {
+                ShowFeedback("Hãy chọn trục Ox để tiếp tục.");
+                return;
+            }
+
+            ShowFlowScreen(FlowRegionsScreenIndex);
+        }
+
+        private void HandleExploreAreaClicked() => SelectExploreMode(0);
+        private void HandleExploreGraphClicked() => SelectExploreMode(1);
+        private void HandleExploreDisksClicked() => SelectExploreMode(2);
+
+        private void SelectExploreMode(int tabIndex)
+        {
+            _activeExploreTabIndex = tabIndex;
+            UpdateExploreTabUI();
+            ApplyExploreModeToGraph();
+        }
+
+        private void HandleExploreDiskSliderChanged(ChangeEvent<int> evt)
+        {
+            SetDiskCount(evt.newValue);
+            if (_exploreDiskLabel != null)
+            {
+                _exploreDiskLabel.text = $"Số đĩa: n = {DiskCount}";
+            }
+        }
+
+        private void UpdateExploreTabUI()
+        {
+            SetClass(_exploreTabAreaButton, ExploreTabActiveClass, _activeExploreTabIndex == 0);
+            SetClass(_exploreTabGraphButton, ExploreTabActiveClass, _activeExploreTabIndex == 1);
+            SetClass(_exploreTabDisksButton, ExploreTabActiveClass, _activeExploreTabIndex == 2);
+
+            var isDisks = _activeExploreTabIndex == 2;
+            SetElementVisible(_exploreDiskControls, isDisks);
+            if (_exploreDiskLabel != null)
+            {
+                _exploreDiskLabel.text = $"Số đĩa: n = {DiskCount}";
+            }
+            _exploreDiskSlider?.SetValueWithoutNotify(DiskCount);
+        }
+
+        private void ApplyExploreModeToGraph()
+        {
+            if (_graphRenderer == null)
+            {
+                return;
+            }
+
+            _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
+            _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+
+            switch (_activeExploreTabIndex)
+            {
+                case 0: // Miền
+                    _graphRenderer.SetLayerVisible(GraphLayer.Area, true);
+                    _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
+                    _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+                    break;
+                case 1: // Khối
+                    _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
+                    _graphRenderer.SetLayerVisible(GraphLayer.Solid, true);
+                    _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+                    break;
+                case 2: // Đĩa
+                    _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
+                    _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
+                    var error = _graphRenderer.SetDiskCount(DiskCount);
+                    if (!string.IsNullOrEmpty(error))
+                    {
+                        _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+                        ShowFeedback(error);
+                    }
+                    else
+                    {
+                        _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, true);
+                    }
+                    break;
+            }
+        }
+
+        private void HandleFlowAxisOxClicked()
+        {
+            if (!_hasScannedSelectedWorksheet)
+            {
+                ShowFeedback("Hãy quét đúng marker WS-01 trước khi chọn trục quay.");
+                return;
+            }
+
+            ButtonFeedbackRequested?.Invoke();
+            SelectAxis(RotationAxisOption.Ox);
+            _flowAxisConfirmed = true;
+            _flowAxisOxButton?.AddToClassList(FlowAxisSelectedClass);
+            _flowNextObserveButton?.SetEnabled(true);
+            ClearFeedback();
+            ApplyFlowSolidLayers();
+        }
+
+        private void ResetFlowAxisSelection()
+        {
+            _flowAxisConfirmed = false;
+            _flowAxisOxButton?.RemoveFromClassList(FlowAxisSelectedClass);
+            _flowNextObserveButton?.SetEnabled(false);
+        }
+
+        private bool HasSelectedWs01 =>
+            string.Equals(_selectedWorksheetId, Ws01TargetId, StringComparison.OrdinalIgnoreCase);
+
+        private bool IsSelectedWorksheetTracked =>
+            HasSelectedWs01
+            && _targetOrigin != null
+            && _targetOrigin.IsTracked
+            && string.Equals(_targetOrigin.TargetId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
+
+        private void SetFlowScanStatus(string message)
+        {
+            if (_flowScanStatus != null)
+            {
+                _flowScanStatus.text = message;
+            }
+        }
+
+        private void SelectAnswer(int questionIndex, int answerIndex)
+        {
+            _selectedAnswerIndexes[questionIndex] = answerIndex;
+            for (var optionIndex = 0; optionIndex < _answerOptionButtons[questionIndex].Length; optionIndex++)
+            {
+                SetClass(
+                    _answerOptionButtons[questionIndex][optionIndex],
+                    AnswerSelectedClass,
+                    optionIndex == answerIndex);
+            }
+        }
+
+        private void ResetAnswerSelections()
+        {
+            for (var questionIndex = 0; questionIndex < QuestionCount; questionIndex++)
+            {
+                _selectedAnswerIndexes[questionIndex] = -1;
+                if (_answerOptionButtons == null)
+                {
+                    continue;
+                }
+
+                for (var answerIndex = 0; answerIndex < _answerOptionButtons[questionIndex].Length; answerIndex++)
+                {
+                    SetClass(_answerOptionButtons[questionIndex][answerIndex], AnswerSelectedClass, false);
+                }
+            }
+
+            UpdateAnswerSummary();
+            UpdateAnswerDetails();
+        }
+
+        private void UpdateAnswerSummary()
+        {
+            var answeredCount = 0;
+            var correctCount = 0;
+            for (var questionIndex = 0; questionIndex < QuestionCount; questionIndex++)
+            {
+                var answerIndex = _selectedAnswerIndexes[questionIndex];
+                if (answerIndex < 0)
+                {
+                    continue;
+                }
+
+                answeredCount++;
+                if (answerIndex == CorrectAnswerIndexes[questionIndex])
+                {
+                    correctCount++;
+                }
+            }
+
+            if (_resultScoreLabel != null)
+            {
+                _resultScoreLabel.text = $"{correctCount}/{QuestionCount}";
+            }
+
+            if (_resultMessageLabel != null)
+            {
+                _resultMessageLabel.text = $"{answeredCount}/{QuestionCount} câu đã trả lời.";
+            }
+        }
+
+        private void UpdateAnswerDetails()
+        {
+            if (_detailReviewElements == null || _answerOptionButtons == null)
+            {
+                return;
+            }
+
+            for (var questionIndex = 0; questionIndex < QuestionCount; questionIndex++)
+            {
+                var selectedAnswerIndex = _selectedAnswerIndexes[questionIndex];
+                var correctAnswerIndex = CorrectAnswerIndexes[questionIndex];
+                var correctButton = _answerOptionButtons[questionIndex][correctAnswerIndex];
+                var correctLetter = correctButton.Q<Label>(className: "answer-letter").text;
+                var correctText = correctButton.Q<Label>(className: "answer-text").text;
+                _detailCorrectLabels[questionIndex].text = $"Đáp án đúng: {correctLetter} — {correctText}";
+
+                var review = _detailReviewElements[questionIndex];
+                SetClass(review, AnswerReviewCorrectClass, selectedAnswerIndex == correctAnswerIndex);
+                SetClass(review, AnswerReviewIncorrectClass, selectedAnswerIndex >= 0 && selectedAnswerIndex != correctAnswerIndex);
+                SetClass(review, AnswerReviewUnansweredClass, selectedAnswerIndex < 0);
+                SetClass(_detailStatusLabels[questionIndex], DetailStatusCorrectClass, selectedAnswerIndex == correctAnswerIndex);
+                SetClass(_detailStatusLabels[questionIndex], DetailStatusIncorrectClass, selectedAnswerIndex >= 0 && selectedAnswerIndex != correctAnswerIndex);
+
+                if (selectedAnswerIndex < 0)
+                {
+                    _detailStatusLabels[questionIndex].text = "Chưa trả lời";
+                    _detailLetterLabels[questionIndex].text = "—";
+                    _detailSelectedLabels[questionIndex].text = "Bạn chưa chọn đáp án.";
+                    _detailIconLabels[questionIndex].text = "—";
+                    continue;
+                }
+
+                var selectedButton = _answerOptionButtons[questionIndex][selectedAnswerIndex];
+                var selectedLetter = selectedButton.Q<Label>(className: "answer-letter").text;
+                var selectedText = selectedButton.Q<Label>(className: "answer-text").text;
+                var isCorrect = selectedAnswerIndex == correctAnswerIndex;
+                _detailStatusLabels[questionIndex].text = isCorrect ? "Chính xác!" : "Chưa chính xác";
+                _detailLetterLabels[questionIndex].text = selectedLetter;
+                _detailSelectedLabels[questionIndex].text = $"Bạn chọn: {selectedText}";
+                _detailIconLabels[questionIndex].text = isCorrect ? "✓" : "✕";
             }
         }
 
@@ -724,7 +1310,12 @@ namespace Grapher.UI
                 _diskSlider.SetValueWithoutNotify(DiskCount);
             }
 
-            EnsureGraphDrawn();
+            if (!EnsureGraphDrawn())
+            {
+                HideGraphLayers();
+                return;
+            }
+
             if (CurrentStep == ARMathUIStep.SelectAxis)
             {
                 SelectedAxis = RotationAxisOption.Ox;
@@ -743,47 +1334,110 @@ namespace Grapher.UI
         {
             if (isTracked)
             {
-                if (CurrentStep == ARMathUIStep.ScanWorksheet && IsScanning && _autoAdvanceWhenTracked)
+                if (IsScanning && _autoAdvanceWhenTracked)
                 {
-                    IsScanning = false;
-                    ShowStep2();
+                    CompleteSelectedWorksheetScan();
                     return;
                 }
 
-                if (CurrentStep != ARMathUIStep.ScanWorksheet)
+                if (_currentFlowScreenIndex == 9)
+                {
+                    ClearFeedback();
+                    ApplyExploreModeToGraph();
+                }
+                else if (_currentFlowScreenIndex == FlowGraphScreenIndex || _currentFlowScreenIndex == FlowRegionsScreenIndex)
+                {
+                    ClearFeedback();
+                    _graphRenderer?.SetLayerVisible(GraphLayer.Curve, true);
+                    _graphRenderer?.SetLayerVisible(GraphLayer.Area, true);
+                }
+                else if (CurrentStep != ARMathUIStep.ScanWorksheet)
                 {
                     ClearFeedback();
                 }
             }
-            else if (CurrentStep != ARMathUIStep.ScanWorksheet)
+            else if (_currentFlowScreenIndex >= FlowGraphScreenIndex || CurrentStep != ARMathUIStep.ScanWorksheet)
             {
                 ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
             }
         }
 
-        private void EnsureGraphDrawn()
+        private void CompleteSelectedWorksheetScan()
         {
+            if (!IsScanning || !IsSelectedWorksheetTracked)
+            {
+                return;
+            }
+
+            if (!DrawSelectedGraph())
+            {
+                IsScanning = false;
+                return;
+            }
+
+            _hasScannedSelectedWorksheet = true;
+            IsScanning = false;
+            ClearFeedback();
+            SetFlowScanStatus("Đã nhận diện marker WS-01.");
+            HideGraphLayers();
+
+            if (_flowScreens != null && _currentFlowScreenIndex == FlowScanScreenIndex)
+            {
+                ShowFlowScreen(FlowGraphScreenIndex);
+            }
+            else if (CurrentStep == ARMathUIStep.ScanWorksheet)
+            {
+                ShowStep2();
+            }
+        }
+
+        private bool DrawSelectedGraph()
+        {
+            if (!HasSelectedWs01)
+            {
+                ShowFeedback("Chưa chọn cấu hình đồ thị WS-01.");
+                return false;
+            }
+
             if (_graphRenderer == null)
             {
                 Debug.LogError("Không thể vẽ đồ thị WS-01 vì chưa gán GraphRenderer.", this);
-                return;
+                ShowFeedback("Không thể vẽ đồ thị vì chưa gán GraphRenderer.");
+                return false;
             }
 
-            if (_hasDrawnGraph)
+            if (_targetOrigin == null)
             {
-                return;
+                ShowFeedback("Không tìm thấy nguồn gốc tọa độ của marker WS-01.");
+                return false;
             }
 
-            var parent = _targetOrigin != null ? _targetOrigin.OriginTransform : null;
-            var error = _graphRenderer.Draw(_defaultExpression, _defaultA, _defaultB, parent);
+            var error = _graphRenderer.Draw(_selectedExpression, _selectedA, _selectedB, _targetOrigin.OriginTransform);
             if (!string.IsNullOrEmpty(error))
             {
                 ShowFeedback(error);
                 Debug.LogError($"Không thể vẽ đồ thị WS-01: {error}", this);
-                return;
+                return false;
             }
 
             _hasDrawnGraph = true;
+            return true;
+        }
+
+        private bool EnsureGraphDrawn()
+        {
+            if (!_hasScannedSelectedWorksheet)
+            {
+                ShowFeedback("Hãy quét đúng marker WS-01 trước khi hiển thị đồ thị.");
+                return false;
+            }
+
+            if (_hasDrawnGraph)
+            {
+                return true;
+            }
+
+            return DrawSelectedGraph();
         }
 
         private void ApplyStep2Layers()
@@ -796,6 +1450,20 @@ namespace Grapher.UI
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Area, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+        }
+
+        private void ApplyFlowSolidLayers()
+        {
+            if (_graphRenderer == null)
+            {
+                return;
+            }
+
+            _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
+            _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Solid, true);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
         }

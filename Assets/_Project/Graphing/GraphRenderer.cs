@@ -595,12 +595,12 @@ namespace Grapher.Graphing
             for (var i = 0; i < DiskCount; i++)
             {
                 var value = _function.Evaluate(_a + (i + 0.5f) * width);
-                if (double.IsNaN(value) || double.IsInfinity(value) || value < 0d)
+                if (double.IsNaN(value) || double.IsInfinity(value))
                 {
-                    error = "Không thể tạo chồng đĩa vì f(x) phải xác định và không âm trên đoạn đang xét.";
+                    error = "Không thể tạo chồng đĩa vì f(x) phải xác định trên đoạn đang xét.";
                     return false;
                 }
-                _diskRadii[i] = (float)value;
+                _diskRadii[i] = Mathf.Abs((float)value);
             }
 
             DiskStackGeometry.Fill(_a, _b, _diskRadii, DiskCount, MaxDiskCount, _explorationSegments,

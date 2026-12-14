@@ -64,60 +64,169 @@ namespace Grapher.UI.Tests
             Assert.That(_root.Q("step-3-panel").ClassListContains("hidden"), Is.True);
             Assert.That(_root.Q("scan-hint-pill").ClassListContains("hidden"), Is.False);
             Assert.That(_root.Q("header-action-btn").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q<VisualElement>(className: "mock-status-bar"), Is.Null);
+            Assert.That(_root.Q<Label>("detail-q1-status").text, Is.EqualTo("Chưa trả lời"));
         }
 
         [Test]
-        public void FlowTemplateBottomButtons_NavigateThroughAllScreens()
+        public void ScanScreen_UsesCameraViewportWithoutMockWorksheetOverlay()
         {
-            var navigationSteps = new[]
-            {
-                new[] { "mock-start-lesson", "screen-predict-1" },
-                new[] { "mock-next-q1", "screen-predict-2" },
-                new[] { "mock-next-q2", "screen-predict-3" },
-                new[] { "mock-finish-prediction", "screen-scan-worksheet" },
-                new[] { "mock-scan-continue", "screen-select-axis" },
-                new[] { "mock-axis-continue", "screen-observe-graph" },
-                new[] { "mock-next-observe", "screen-observe-regions" },
-                new[] { "mock-view-result", "screen-result" },
-                new[] { "mock-view-details", "screen-answer-details" },
-                new[] { "mock-explore-ar", "screen-ar-explore" },
-                new[] { "mock-back-details", "screen-answer-details" }
-            };
+            Assert.That(_root.Q<VisualElement>("scan-viewport"), Is.Not.Null);
+            Assert.That(_root.Q<VisualElement>(className: "worksheet-preview"), Is.Null);
+        }
 
-            foreach (var step in navigationSteps)
-            {
-                Submit(_root.Q<Button>(step[0]));
-                AssertFlowScreen(step[1]);
+        [Test]
+        public void FlowMenu_IsRemovedFromUI()
+        {
+            Assert.That(_root.Q<Button>("flow-menu-toggle"), Is.Null);
+            Assert.That(_root.Q<VisualElement>("flow-menu-popover"), Is.Null);
+        }
 
-                if (step[0] == "mock-scan-continue")
-                {
-                    Assert.That(_root.Q("flow-axis-ox").ClassListContains("axis-preview-card--selected"), Is.True);
-                    Assert.That(_root.Q("flow-axis-oy").ClassListContains("axis-preview-card--disabled"), Is.True);
-                }
-                else if (step[0] == "mock-axis-continue")
-                {
-                    Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
-                }
-                else if (step[0] == "mock-view-result")
-                {
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
-                }
-                else if (step[0] == "mock-explore-ar")
-                {
-                    Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
-                    Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
-                }
-            }
+        [Test]
+        public void FlowTemplate_RequiresSelectedAndTrackedWs01BeforeShowingGraph()
+        {
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            AssertFlowScreen("screen-lesson-select");
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-01"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            AssertFlowScreen("screen-predict-1");
+
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Assert.That(_root.Q<Button>("mock-q1-a").ClassListContains("answer-option--selected"), Is.True);
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Assert.That(_root.Q<Button>("mock-q1-a").ClassListContains("answer-option--selected"), Is.False);
+            Assert.That(_root.Q<Button>("mock-q1-b").ClassListContains("answer-option--selected"), Is.True);
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            AssertFlowScreen("screen-predict-2");
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            AssertFlowScreen("screen-predict-3");
+            Submit(_root.Q<Button>("mock-q3-c"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            AssertFlowScreen("screen-scan-worksheet");
+
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_controller.IsScanning, Is.True);
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+            AssertFlowScreen("screen-scan-worksheet");
+            _controller.SendMessage("Update");
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+            AssertFlowScreen("screen-scan-worksheet");
+
+            _targetOrigin.TargetId = "WS-01";
+            _controller.SendMessage("Update");
+            AssertFlowScreen("screen-observe-graph");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sin(x)"));
+            Assert.That(_graphRenderer.LastA, Is.EqualTo(0f));
+            Assert.That(_graphRenderer.LastB, Is.EqualTo(6.283185f));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_root.Q<Button>("mock-next-observe").enabledSelf, Is.False);
+            Assert.That(_root.Q("flow-axis-oy").ClassListContains("axis-preview-card--disabled"), Is.True);
+
+            var selectedFlowAxis = RotationAxisOption.Oy;
+            _controller.AxisSelected += axis => selectedFlowAxis = axis;
+            Submit(_root.Q<Button>("flow-axis-ox"));
+            Assert.That(selectedFlowAxis, Is.EqualTo(RotationAxisOption.Ox));
+            Assert.That(_root.Q("flow-axis-ox").ClassListContains("axis-preview-card--selected"), Is.True);
+            Assert.That(_root.Q<Button>("mock-next-observe").enabledSelf, Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+
+            Submit(_root.Q<Button>("mock-next-observe"));
+            AssertFlowScreen("screen-observe-regions");
+            Submit(_root.Q<Button>("mock-view-result"));
+            AssertFlowScreen("screen-result");
+            Assert.That(_root.Q<Label>("result-score").text, Is.EqualTo("1/3"));
+            Assert.That(_root.Q<Label>("result-message").text, Is.EqualTo("3/3 câu đã trả lời."));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Submit(_root.Q<Button>("mock-view-details"));
+            AssertFlowScreen("screen-answer-details");
+            Assert.That(_root.Q<Label>("detail-q1-status").text, Is.EqualTo("Chưa chính xác"));
+            Assert.That(_root.Q<Label>("detail-q1-letter").text, Is.EqualTo("A"));
+            StringAssert.StartsWith("Bạn chọn: Đúng,", _root.Q<Label>("detail-q1-selected").text);
+            StringAssert.StartsWith("Đáp án đúng: B — Sai,", _root.Q<Label>("detail-q1-correct").text);
+            Assert.That(_root.Q<VisualElement>("detail-q1-review").ClassListContains("answer-review--incorrect"), Is.True);
+            Assert.That(_root.Q<Label>("detail-q2-status").text, Is.EqualTo("Chính xác!"));
+            Assert.That(_root.Q<Label>("detail-q2-letter").text, Is.EqualTo("D"));
+            Assert.That(_root.Q<Label>("detail-q3-status").text, Is.EqualTo("Chưa chính xác"));
+            Assert.That(_root.Q<Label>("detail-q3-letter").text, Is.EqualTo("C"));
+            Submit(_root.Q<Button>("mock-explore-ar"));
+            AssertFlowScreen("screen-ar-explore");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+
+            var diskControls = _root.Q<VisualElement>("explore-disk-controls");
+            var diskSlider = _root.Q<SliderInt>("explore-disk-slider");
+            var diskLabel = _root.Q<Label>("explore-disk-label");
+
+            Assert.That(diskControls.ClassListContains("hidden"), Is.True);
+
+            Submit(_root.Q<Button>("mock-tab-whole"));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+            Assert.That(diskControls.ClassListContains("hidden"), Is.True);
+
+            Submit(_root.Q<Button>("mock-tab-top"));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+            Assert.That(diskControls.ClassListContains("hidden"), Is.True);
+
+            Submit(_root.Q<Button>("mock-tab-bottom"));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+            Assert.That(diskControls.ClassListContains("hidden"), Is.False);
+
+            diskSlider.value = 18;
+            Assert.That(_graphRenderer.DiskCount, Is.EqualTo(18));
+            Assert.That(diskLabel.text, Is.EqualTo("Số đĩa: n = 18"));
+
+            // Simulate marker losing tracking and regaining tracking while in Đĩa mode:
+            // model must remain visible at its last pose and keep mode/n.
+            _targetOrigin.IsTracked = false;
+            _controller.SendMessage("Update");
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+
+            _targetOrigin.IsTracked = true;
+            _controller.SendMessage("Update");
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+            Assert.That(_graphRenderer.DiskCount, Is.EqualTo(18));
+
+            Submit(_root.Q<Button>("mock-tab-whole"));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+            Assert.That(diskControls.ClassListContains("hidden"), Is.True);
+
+            Submit(_root.Q<Button>("mock-back-details"));
+            AssertFlowScreen("screen-lesson-select");
         }
 
         [Test]
         public void StartScan_WhenTargetTracked_AdvancesToStep2AndDrawsCurveAndArea()
         {
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            _targetOrigin.TargetId = "WS-01";
             _targetOrigin.IsTracked = true;
 
             Submit(_root.Q<Button>("btn-start-scan"));
@@ -132,13 +241,35 @@ namespace Grapher.UI.Tests
             Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
             Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
             Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sin(x)"));
+            Assert.That(_graphRenderer.LastA, Is.EqualTo(0f));
+            Assert.That(_graphRenderer.LastB, Is.EqualTo(6.283185f));
+        }
+
+        [Test]
+        public void StartScan_WithWrongTrackedMarker_DoesNotDrawUntilWs01IsTracked()
+        {
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+
+            Submit(_root.Q<Button>("btn-start-scan"));
+
+            Assert.That(_controller.CurrentStep, Is.EqualTo(ARMathUIStep.ScanWorksheet));
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+            Assert.That(_controller.IsScanning, Is.True);
+
+            _targetOrigin.TargetId = "WS-01";
+            _controller.SendMessage("Update");
+
+            Assert.That(_controller.CurrentStep, Is.EqualTo(ARMathUIStep.SelectAxis));
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
         }
 
         [Test]
         public void Step2_SelectOyShowsVietnameseNoticeAndBlocksContinueUntilOxSelected()
         {
-            _targetOrigin.IsTracked = true;
-            _controller.ShowStep2();
+            SelectAndScanWorksheet();
 
             Submit(_root.Q<Button>("card-oy"));
 
@@ -160,7 +291,7 @@ namespace Grapher.UI.Tests
         [Test]
         public void Step3_TabsStepperAndSlider_UpdateLayersAndDiskCount()
         {
-            _targetOrigin.IsTracked = true;
+            SelectAndScanWorksheet();
             _controller.ShowStep3();
 
             Assert.That(_root.Q<Label>("header-title").text, Is.EqualTo("3 • Quan sát đồ thị 3D"));
@@ -198,6 +329,7 @@ namespace Grapher.UI.Tests
         [Test]
         public void Step3_ChangeAxisButton_ReturnsToAxisSelection()
         {
+            SelectAndScanWorksheet();
             _controller.ShowStep3();
 
             Submit(_root.Q<Button>("btn-change-axis"));
@@ -214,6 +346,14 @@ namespace Grapher.UI.Tests
             target.SendEvent(evt);
         }
 
+        private void SelectAndScanWorksheet()
+        {
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("btn-start-scan"));
+        }
+
         private void AssertFlowScreen(string expectedScreenName)
         {
             var screenNames = new[]
@@ -223,7 +363,6 @@ namespace Grapher.UI.Tests
                 "screen-predict-2",
                 "screen-predict-3",
                 "screen-scan-worksheet",
-                "screen-select-axis",
                 "screen-observe-graph",
                 "screen-observe-regions",
                 "screen-result",
@@ -242,7 +381,7 @@ namespace Grapher.UI.Tests
 
         private sealed class FakeTargetOrigin : ITargetOrigin
         {
-            public string TargetId => "test_target";
+            public string TargetId { get; set; } = "test_target";
             public Transform OriginTransform => null;
             public bool IsTracked { get; set; }
         }
@@ -251,6 +390,9 @@ namespace Grapher.UI.Tests
         {
             public readonly Dictionary<GraphLayer, bool> Layers = new Dictionary<GraphLayer, bool>();
             public int DrawCallCount { get; private set; }
+            public string LastExpression { get; private set; }
+            public float LastA { get; private set; }
+            public float LastB { get; private set; }
             public int DiskCount { get; private set; } = 4;
             public float SliceX { get; private set; }
             public float SliceRadius => 1f;
@@ -259,12 +401,18 @@ namespace Grapher.UI.Tests
             public string Draw(string expression, float a, float b, Transform parent)
             {
                 DrawCallCount++;
+                LastExpression = expression;
+                LastA = a;
+                LastB = b;
                 return null;
             }
 
             public string Draw(string upperExpression, string lowerExpression, float a, float b, Transform parent)
             {
                 DrawCallCount++;
+                LastExpression = upperExpression;
+                LastA = a;
+                LastB = b;
                 return null;
             }
 
