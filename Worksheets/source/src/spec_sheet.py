@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, Rectangle
 from PIL import Image
 
+from src.bl_barcode import encode_bl_18bit
 from src.graph_plotter import draw_target_content, draw_verification_ruler
 from src.schemas import (
     A4_HEIGHT_MM,
@@ -78,34 +79,36 @@ def _draw_dim_arrow(
     )
 
 
-def _pick_reference_exercise(config: PipelineConfig, codebook: List[int]) -> Tuple[Dict[str, Any], int]:
-    """Return a copy of the first math-enabled exercise labeled WS-00 and its code16."""
-    for ex, code16 in zip(config.exercises, codebook):
+def _pick_reference_exercise(config: PipelineConfig) -> Dict[str, Any]:
+    """Return a spec-mode copy (index=0, poe_mode=0, ws_id='WS-00') of the first math exercise."""
+    for ex in config.exercises:
         if ex.math is not None:
             ex_dict = _as_dict(ex)
             ex_dict["ws_id"] = "WS-00"
-            return ex_dict, code16
+            ex_dict["index"] = 0
+            ex_dict["seed_code"] = 100
+            if ex_dict.get("bl_meta"):
+                ex_dict["bl_meta"]["poe_mode"] = 0
+            return ex_dict
     raise ValueError("Cannot render WS-00 spec blueprint: no exercise with `math` configured.")
 
 
 def draw_ws00_blueprint(
     ax: plt.Axes,
     config: PipelineConfig,
-    codebook: List[int],
     *,
     offset_x: float = 0.0,
     offset_y: float = 0.0,
 ) -> Dict[str, Any]:
     """
-    Draw the WS-00 physical specification blueprint (180x135 mm target + CAD annotations)
-    at (offset_x, offset_y) in mm.
+    Draw the WS-00 physical specification blueprint for A1.5-Universal v2
+    (180x135 mm target + CAD annotations) at (offset_x, offset_y) mm.
     """
     c = _as_dict(config.global_config)
     w_mm = float(c["target_width_mm"])
     h_mm = float(c["target_height_mm"])
     margin = float(c["safety_margin_mm"])
     unit = float(c["unit_scale_mm"])
-    arm_mm = float(c["corner_arm_mm"])
 
     def tx(x: float) -> float:
         return offset_x + x
@@ -113,7 +116,7 @@ def draw_ws00_blueprint(
     def ty(y: float) -> float:
         return offset_y + y
 
-    # 1. Translucent safety-margin ring (4 strips around the safe drawable core)
+    # 1. Translucent safety-margin ring (4 strips around 150x105 mm core box)
     margin_strips = [
         (0.0, h_mm - margin, w_mm, margin),
         (0.0, 0.0, w_mm, margin),
@@ -133,7 +136,6 @@ def draw_ws00_blueprint(
             )
         )
 
-    # Safe drawable core dashed box & outer target border
     ax.add_patch(
         Rectangle(
             (tx(margin), ty(margin)),
@@ -158,14 +160,14 @@ def draw_ws00_blueprint(
         )
     )
 
-    # 2. Sample target content (first exercise with math, labeled WS-00, without (H))
-    sample_ex, sample_code = _pick_reference_exercise(config, codebook)
+    # 2. Render reference A1.5-Universal v2 target as WS-00
+    sample_ex = _pick_reference_exercise(config)
     blueprint_cfg = copy.deepcopy(c)
     blueprint_cfg["show_region_h"] = False
-    draw_target_content(ax, sample_ex, sample_code, blueprint_cfg, offset_x=offset_x, offset_y=offset_y)
+    draw_target_content(ax, sample_ex, blueprint_cfg, offset_x=offset_x, offset_y=offset_y)
 
     m = sample_ex["math"]
-    unit = float(m.get("unit_scale_mm") or unit)
+    unit = float(sample_ex.get("unit_scale_mm") or m.get("unit_scale_mm") or unit)
     layout = compute_plot_layout(m["x_axis_range"], m["y_axis_range"], c, unit_scale_mm=unit)
     ox = layout["x_origin_mm"]
     oy = layout["y_origin_mm"]
@@ -180,7 +182,7 @@ def draw_ws00_blueprint(
     dz_m = dz_mm / 1000.0
     margin_pct = (margin / w_mm) * 100.0
 
-    # 3. Total Target Width & Height (compact outside offset fits within 15 mm A4 margins)
+    # 3. Total Target Width & Height
     for wx in (0.0, w_mm):
         ax.plot([tx(wx), tx(wx)], [ty(h_mm), ty(h_mm + 7.0)], color=CAD_BLUE, lw=0.6, zorder=8)
     _draw_dim_arrow(
@@ -190,7 +192,7 @@ def draw_ws00_blueprint(
         f"Target Width = {w_mm:.1f} mm ({w_mm / 1000.0:.3f} m)",
         CAD_BLUE,
         label_pos=(tx(cx), ty(h_mm + 8.0)),
-        fontsize=7.8,
+        fontsize=7.6,
         fontweight="bold",
         va="bottom",
     )
@@ -205,12 +207,12 @@ def draw_ws00_blueprint(
         CAD_BLUE,
         label_pos=(tx(-8.0), ty(cy)),
         rotation=90.0,
-        fontsize=7.8,
+        fontsize=7.6,
         fontweight="bold",
         ha="right",
     )
 
-    # 4. Vuforia >8% safety margin dimensions (top & left)
+    # 4. Vuforia >8% safety margin dimensions
     _draw_dim_arrow(
         ax,
         (tx(cx), ty(h_mm - margin)),
@@ -218,7 +220,7 @@ def draw_ws00_blueprint(
         f"Margin = {margin:.1f} mm ({margin_pct:.2f}% > 8%)",
         CAD_MARGIN_EDGE,
         label_pos=(tx(cx + 2.2), ty(h_mm - margin / 2.0)),
-        fontsize=7.0,
+        fontsize=6.9,
         fontweight="bold",
         ha="left",
     )
@@ -228,8 +230,8 @@ def draw_ws00_blueprint(
         (tx(margin), ty(cy)),
         f"Margin {margin:.1f} mm",
         CAD_MARGIN_EDGE,
-        label_pos=(tx(margin + 2.0), ty(cy)),
-        fontsize=6.8,
+        label_pos=(tx(margin + 2.0), ty(cy + 14.0)),
+        fontsize=6.6,
         ha="left",
     )
 
@@ -241,16 +243,16 @@ def draw_ws00_blueprint(
             ph,
             facecolor="none",
             edgecolor=CAD_SLATE,
-            linewidth=0.85,
+            linewidth=0.8,
             linestyle=":",
             zorder=4,
         )
     )
     ax.text(
         tx(px1),
-        ty(py1 + 1.5),
+        ty(py1 + 1.2),
         f"Plot Box: {pw:.1f} × {ph:.1f} mm",
-        fontsize=6.8,
+        fontsize=6.6,
         color=CAD_SLATE,
         ha="right",
         va="bottom",
@@ -258,15 +260,15 @@ def draw_ws00_blueprint(
         zorder=9,
     )
 
-    # 6. Center C, Origin O, 4 edge distances, and Unity Offset
-    ax.plot([tx(cx - 2.4), tx(cx + 2.4)], [ty(cy), ty(cy)], color=CAD_RED, lw=0.9, zorder=8)
-    ax.plot([tx(cx), tx(cx)], [ty(cy - 2.4), ty(cy + 2.4)], color=CAD_RED, lw=0.9, zorder=8)
+    # 6. Center C, Origin O, and Unity Offset
+    ax.plot([tx(cx - 2.2), tx(cx + 2.2)], [ty(cy), ty(cy)], color=CAD_RED, lw=0.85, zorder=8)
+    ax.plot([tx(cx), tx(cx)], [ty(cy - 2.2), ty(cy + 2.2)], color=CAD_RED, lw=0.85, zorder=8)
     ax.plot([tx(cx), tx(ox)], [ty(cy), ty(oy)], color=CAD_RED, lw=0.75, ls="--", zorder=8)
     ax.text(
-        tx(cx + 2.2),
+        tx(cx + 2.0),
         ty(cy + 1.8),
         f"Center C ({cx:.1f}, {cy:.1f})",
-        fontsize=6.8,
+        fontsize=6.6,
         fontweight="bold",
         color=CAD_RED,
         ha="left",
@@ -275,12 +277,12 @@ def draw_ws00_blueprint(
         zorder=10,
     )
 
-    ax.add_patch(Circle((tx(ox), ty(oy)), radius=1.6, facecolor="none", edgecolor=CAD_RED, lw=1.1, zorder=9))
+    ax.add_patch(Circle((tx(ox), ty(oy)), radius=1.6, facecolor="none", edgecolor=CAD_RED, lw=1.0, zorder=9))
     ax.annotate(
         f"O ({ox:.1f}, {oy:.1f}) mm",
         xy=(tx(ox), ty(oy)),
-        xytext=(tx(ox - 12.0), ty(oy + 10.0)),
-        fontsize=7.0,
+        xytext=(tx(ox - 10.0), ty(oy + 9.0)),
+        fontsize=6.8,
         fontweight="bold",
         color=CAD_RED,
         ha="right",
@@ -290,144 +292,53 @@ def draw_ws00_blueprint(
         zorder=10,
     )
 
-    # Witness lines from O to horizontal & vertical dimension tiers
-    ax.plot([tx(ox), tx(ox)], [ty(0.0), ty(oy)], color=CAD_RED, lw=0.55, ls=":", zorder=7)
-    ax.plot([tx(0.0), tx(w_mm)], [ty(oy), ty(oy)], color=CAD_RED, lw=0.55, ls=":", zorder=7)
-
-    left_y = max(margin + 14.0, py0 - 13.0)
-    right_y = max(margin + 6.5, py0 - 21.0)
-    bot_x = max(margin + 30.0, px0 - 22.0)
-    top_x = min(w_mm - margin - 33.5, px1 + 6.0)
-
-    _draw_dim_arrow(
-        ax,
-        (tx(0.0), ty(left_y)),
-        (tx(ox), ty(left_y)),
-        f"O → Lề trái: {ox:.1f} mm",
-        CAD_RED,
-        label_pos=(tx(max(margin + 28.0, ox * 0.72)), ty(left_y + 1.3)),
-        fontsize=6.8,
-        va="bottom",
-    )
-    _draw_dim_arrow(
-        ax,
-        (tx(ox), ty(right_y)),
-        (tx(w_mm), ty(right_y)),
-        f"O → Lề phải: {w_mm - ox:.1f} mm",
-        CAD_RED,
-        label_pos=(tx(min(w_mm - margin - 32.0, ox + (w_mm - ox) * 0.35)), ty(right_y + 1.3)),
-        fontsize=6.8,
-        va="bottom",
-    )
-    _draw_dim_arrow(
-        ax,
-        (tx(bot_x), ty(0.0)),
-        (tx(bot_x), ty(oy)),
-        f"O → Lề dưới: {oy:.1f} mm",
-        CAD_RED,
-        label_pos=(tx(bot_x - 1.6), ty(max(11.0, oy * 0.25))),
-        rotation=90.0,
-        fontsize=6.8,
-        ha="right",
-    )
-    _draw_dim_arrow(
-        ax,
-        (tx(top_x), ty(oy)),
-        (tx(top_x), ty(h_mm)),
-        f"O → Lề trên: {h_mm - oy:.1f} mm",
-        CAD_RED,
-        label_pos=(tx(top_x + 1.8), ty(min(h_mm - margin - 20.0, max(py1 + 14.0, (oy + h_mm) * 0.55)))),
-        rotation=90.0,
-        fontsize=6.8,
-        ha="left",
-    )
-
     ax.text(
-        tx(cx + 7.0),
-        ty(h_mm - margin - 4.5),
+        tx(cx + 2.0),
+        ty(h_mm - margin - 11.5),
         f"Unity Offset (C → O):\nΔX = {dx_mm:+.1f} mm ({dx_m:+.4f} m)\nΔZ = {dz_mm:+.1f} mm ({dz_m:+.4f} m)",
-        fontsize=6.7,
+        fontsize=6.4,
         fontweight="bold",
         color=CAD_RED,
         ha="center",
         va="top",
-        bbox=dict(facecolor="white", edgecolor=CAD_RED, lw=0.6, pad=1.6, alpha=0.92),
+        bbox=dict(facecolor="white", edgecolor=CAD_RED, lw=0.6, pad=1.3, alpha=0.92),
         zorder=10,
     )
 
-    # 7. Axis scale: dimension arrow spans exactly 1 unit (x = 0 -> x = 1) so the
-    #    "1 unit = ... mm" label matches the drawn length whatever the tick spacing.
-    t0, t1 = 0.0, 1.0
-    sx0, sx1 = ox + t0 * unit, ox + t1 * unit
-    scale_y = py0 - 2.0
-    for sx in (sx0, sx1):
-        ax.plot([tx(sx), tx(sx)], [ty(oy - 1.2), ty(scale_y - 1.5)], color=CAD_TEAL, lw=0.6, ls=":", zorder=8)
-    _draw_dim_arrow(
-        ax,
-        (tx(sx0), ty(scale_y)),
-        (tx(sx1), ty(scale_y)),
-        f"1 unit = {unit:.1f} mm ({unit / 1000.0:.3f} m)",
-        CAD_TEAL,
-        label_pos=(tx((sx0 + sx1) / 2.0), ty(scale_y - 1.8)),
-        fontsize=6.8,
-        fontweight="bold",
-        va="top",
-    )
-
-    # 8. A1.5 TR Corner arm lengths + params callout + WS-00 Badge position callout
-    arm_u = arm_mm
-    arm_v = arm_mm + 2.0
-    ax.plot([tx(w_mm - margin - arm_u), tx(w_mm - margin - arm_u)], [ty(h_mm - margin), ty(h_mm - margin + 3.8)], color=CAD_TEAL, lw=0.55, zorder=8)
-    ax.plot([tx(w_mm - margin), tx(w_mm - margin)], [ty(h_mm - margin), ty(h_mm - margin + 3.8)], color=CAD_TEAL, lw=0.55, zorder=8)
-    _draw_dim_arrow(
-        ax,
-        (tx(w_mm - margin - arm_u), ty(h_mm - margin + 2.4)),
-        (tx(w_mm - margin), ty(h_mm - margin + 2.4)),
-        f"arm_u = {arm_u:.1f} mm",
-        CAD_TEAL,
-        label_pos=(tx(w_mm - margin - arm_u / 2.0), ty(h_mm - margin + 3.9)),
-        fontsize=6.7,
-        va="bottom",
-    )
-
-    ax.plot([tx(w_mm - margin), tx(w_mm - margin + 3.8)], [ty(h_mm - margin - arm_v), ty(h_mm - margin - arm_v)], color=CAD_TEAL, lw=0.55, zorder=8)
-    ax.plot([tx(w_mm - margin), tx(w_mm - margin + 3.8)], [ty(h_mm - margin), ty(h_mm - margin)], color=CAD_TEAL, lw=0.55, zorder=8)
-    _draw_dim_arrow(
-        ax,
-        (tx(w_mm - margin + 2.4), ty(h_mm - margin - arm_v)),
-        (tx(w_mm - margin + 2.4), ty(h_mm - margin)),
-        f"arm_v = {arm_v:.1f} mm",
-        CAD_TEAL,
-        label_pos=(tx(w_mm - margin + 3.9), ty(h_mm - margin - arm_v / 2.0)),
-        rotation=90.0,
-        fontsize=6.7,
-        ha="left",
-    )
-
+    # 7. Parametric v2 Corner Core Boxes (12.6 x 12.6 mm) & Bold Edge Widget callouts
     ax.annotate(
-        f"A1.5 Corner:\nmain={c['main_stroke_mm']}mm, inner={c['inner_stroke_mm']}mm\n"
-        f"gap={c['stroke_center_gap_mm']}mm, step={c['step_depth_mm']}mm\n"
-        f"poly={c['polygon_size_mm']}mm",
-        xy=(tx(w_mm - margin - 6.0), ty(margin + 18.0)),
-        xytext=(tx(w_mm - margin - 1.5), ty(cy - 5.0)),
-        fontsize=6.5,
+        "V2 L-Frame 24.5 mm\nInner 0.75 mm\nCore Box 12.6×12.6 mm",
+        xy=(tx(w_mm - margin - 6.0), ty(h_mm - margin - 14.0)),
+        xytext=(tx(w_mm - margin - 2.0), ty(h_mm - margin - 27.5)),
+        fontsize=6.1,
         color=CAD_TEAL,
         ha="right",
-        va="center",
-        bbox=dict(facecolor="white", edgecolor=CAD_TEAL, lw=0.6, pad=1.5, alpha=0.92),
+        va="top",
+        bbox=dict(facecolor="white", edgecolor=CAD_TEAL, lw=0.6, pad=1.2, alpha=0.92),
         arrowprops=dict(arrowstyle="->", color=CAD_TEAL, lw=0.7),
         zorder=10,
     )
-
     ax.annotate(
-        "Badge x=36.5 mm, y_top=26.5 mm",
-        xy=(tx(38.0), ty(h_mm - 38.0)),
-        xytext=(tx(28.0), ty(h_mm - 47.0)),
-        fontsize=6.7,
+        "BL SplitCode 18-bit (9+9)\nTop9: ID | Bot9: Math+CRC3",
+        xy=(tx(28.0), ty(28.0)),
+        xytext=(tx(41.5), ty(35.0)),
+        fontsize=6.2,
         color=CAD_TEAL,
         ha="left",
-        va="top",
-        bbox=_LABEL_BBOX,
+        va="center",
+        bbox=dict(facecolor="white", edgecolor=CAD_TEAL, lw=0.6, pad=1.3, alpha=0.92),
+        arrowprops=dict(arrowstyle="->", color=CAD_TEAL, lw=0.7),
+        zorder=10,
+    )
+    ax.annotate(
+        "3 Cụm Biên Nét Đậm (0.85 mm)",
+        xy=(tx(162.5), ty(67.5)),
+        xytext=(tx(141.0), ty(43.0)),
+        fontsize=6.2,
+        color=CAD_TEAL,
+        ha="right",
+        va="center",
+        bbox=dict(facecolor="white", edgecolor=CAD_TEAL, lw=0.6, pad=1.3, alpha=0.92),
         arrowprops=dict(arrowstyle="->", color=CAD_TEAL, lw=0.7),
         zorder=10,
     )
@@ -464,7 +375,7 @@ def _draw_table(
         for idx, (cw, text, align) in enumerate(zip(col_widths, cells, aligns)):
             if idx > 0:
                 ax.plot([cx, cx], [y_hi - h, y_hi], color="#CBD5E1", lw=0.5, zorder=3)
-            pad = 1.4
+            pad = 1.2
             tx_pos = cx + pad if align == "left" else (cx + cw - pad if align == "right" else cx + cw / 2.0)
             ax.text(
                 tx_pos,
@@ -490,7 +401,6 @@ def _draw_table(
 
 def draw_ws00_a4_page(
     config: PipelineConfig,
-    codebook: List[int],
     manifest_entries: Optional[List[Dict[str, Any]]] = None,
 ) -> plt.Figure:
     """Render 210x297 mm A4 spec sheet with 1:1 WS-00 blueprint + param & offset tables + 5cm ruler."""
@@ -500,7 +410,6 @@ def draw_ws00_a4_page(
     w_mm = float(c["target_width_mm"])
     h_mm = float(c["target_height_mm"])
     margin = float(c["safety_margin_mm"])
-    unit = float(c["unit_scale_mm"])
     dpi = int(c["dpi"])
 
     fig = plt.figure(figsize=(A4_WIDTH_MM / MM_PER_INCH, A4_HEIGHT_MM / MM_PER_INCH), facecolor=colors["background"])
@@ -510,12 +419,11 @@ def draw_ws00_a4_page(
     ax.set_aspect("equal")
     ax.axis("off")
 
-    # Header
     ax.text(
         105.0,
         290.5,
-        "BẢN VẼ KỸ THUẬT & THÔNG SỐ VẬT LÝ MARKER AR (WS-00 — STYLE A1.5)",
-        fontsize=11.8,
+        "BẢN VẼ KỸ THUẬT & THÔNG SỐ MARKER AR (WS-00 — A1.5-UNIVERSAL V2)",
+        fontsize=11.4,
         fontweight="bold",
         color=colors["text"],
         ha="center",
@@ -523,127 +431,140 @@ def draw_ws00_a4_page(
     )
     ax.plot([15.0, 195.0], [283.5, 283.5], color="#CBD5E1", lw=0.7)
 
-    # Top half: 1:1 Target blueprint (180x135 mm at target_x0=15.0, target_y0=132.0)
     target_x0 = (A4_WIDTH_MM - w_mm) / 2.0
     target_y0 = 132.0
-    draw_ws00_blueprint(ax, config, codebook, offset_x=target_x0, offset_y=target_y0)
+    draw_ws00_blueprint(ax, config, offset_x=target_x0, offset_y=target_y0)
 
-    # Section divider
     ax.plot([15.0, 195.0], [125.0, 125.0], color="#94A3B8", lw=0.7, ls="--")
 
-    # Bottom half: Table 1 (Global Config)
     px_w = int(round((w_mm / MM_PER_INCH) * dpi))
     px_h = int(round((h_mm / MM_PER_INCH) * dpi))
     margin_pct = (margin / w_mm) * 100.0
     core_w, core_h = w_mm - 2.0 * margin, h_mm - 2.0 * margin
 
-    ax.text(15.0, 122.2, "1. THÔNG SỐ CẤU HÌNH TOÀN CỤC (global_config)", fontsize=8.8, fontweight="bold", color=colors["text"], ha="left", va="top")
+    ax.text(
+        15.0,
+        122.2,
+        "1. CẤU TRÚC A1.5-UNIVERSAL V2 & BL SPLITCODE 18-BIT (9+9)",
+        fontsize=8.6,
+        fontweight="bold",
+        color=colors["text"],
+        ha="left",
+        va="top",
+    )
     t1_rows = [
         [
             "Kích thước Target",
             f"{w_mm:.1f} × {h_mm:.1f} mm ({w_mm / 1000.0:.3f} × {h_mm / 1000.0:.3f} m)",
-            "Độ phân giải PNG",
-            f"{dpi} DPI ({px_w} × {px_h} px, RGB 24-bit)",
+            "Độ phân giải & Lề",
+            f"{dpi} DPI ({px_w}×{px_h} px) | Lề {margin:.1f} mm ({margin_pct:.2f}%)",
         ],
         [
-            "Lề an toàn Vuforia",
-            f"{margin:.1f} mm ({margin_pct:.2f}% > 8%) | Lõi {core_w:.0f} × {core_h:.0f} mm",
-            "Tỉ lệ hệ trục",
-            f"1 unit = {unit:.1f} mm ({unit / 1000.0:.3f} m)",
+            "Khung L & Lõi Góc",
+            f"L_arm=24.5 mm, chỉ trong 0.75 mm | Lõi {core_w:.0f}×{core_h:.0f} mm",
+            "4 Hộp Lõi (12.6 mm)",
+            "TL: Số 01–99 | TR: 4×4 vát 45° | BL: 18-bit | BR: + 360°",
         ],
         [
-            "Cụm góc A1.5",
-            f"arm={c['corner_arm_mm']}mm, main={c['main_stroke_mm']}mm, inner={c['inner_stroke_mm']}mm",
-            "Chi tiết góc & (H)",
-            f"gap={c['stroke_center_gap_mm']}, step={c['step_depth_mm']}, poly={c['polygon_size_mm']} mm | H={c['show_region_h']}",
+            "BL SplitCode 18-bit",
+            "Top9: poe(1)+bai(5)+multi(1)+reg(2) | Bot9: fam(3)+pi(1)+b(2)+CRC3",
+            "3 Cụm Biên (0.85 mm)",
+            "Trái: 1 đv=..cm | Dưới: 0-0.5-1-2-4 cm | Phải: Mốc tọa độ",
         ],
     ]
     y_after_t1 = _draw_table(
         ax,
         15.0,
         117.0,
-        [31.0, 59.0, 31.0, 59.0],
-        ["Tham số", "Giá trị", "Tham số", "Giá trị"],
+        [31.0, 62.0, 31.0, 56.0],
+        ["Thành phần", "Thông số", "Thành phần", "Thông số"],
         t1_rows,
         row_h=5.2,
         header_h=5.4,
-        fontsize=6.4,
+        fontsize=6.1,
         col_aligns=["left", "left", "left", "left"],
     )
 
-    # Table 2: Origin O & Unity Offsets for all exercises
     t2_title_y = y_after_t1 - 4.0
-    ax.text(15.0, t2_title_y, "2. TỌA ĐỘ GỐC O & UNITY OFFSET THEO TỪNG PHIẾU (WS-01..WS-XX)", fontsize=8.8, fontweight="bold", color=colors["text"], ha="left", va="top")
+    ax.text(
+        15.0,
+        t2_title_y,
+        "2. BẢNG TỌA ĐỘ GỐC O, TỈ LỆ & UNITY OFFSET THEO TỪNG PHIẾU",
+        fontsize=8.6,
+        fontweight="bold",
+        color=colors["text"],
+        ha="left",
+        va="top",
+    )
 
     manifest_by_id = {m["ws_id"]: m for m in (manifest_entries or [])}
     t2_rows: List[List[str]] = []
-    for ex, code16 in zip(config.exercises, codebook):
+    for ex in config.exercises:
         entry = manifest_by_id.get(ex.ws_id)
         if entry is not None:
             ox_mm, oy_mm = entry["originTargetMm"]
             dx_m = entry["originOffsetMeters"]["x"]
             dz_m = entry["originOffsetMeters"]["z"]
+            unit_m = entry["unitScaleMeters"]
+            bl_code = entry.get("bl_code18", "—")
         elif ex.math is not None:
-            layout = compute_plot_layout(
-                ex.math.x_axis_range,
-                ex.math.y_axis_range,
-                c,
-                unit_scale_mm=ex.math.unit_scale_mm,
-            )
+            unit_mm = ex.resolve_unit_scale_mm(config.global_config)
+            layout = compute_plot_layout(ex.math.x_axis_range, ex.math.y_axis_range, c, unit_scale_mm=unit_mm)
             ox_mm, oy_mm = layout["x_origin_mm"], layout["y_origin_mm"]
             dx_m = (ox_mm - w_mm / 2.0) / 1000.0
             dz_m = (oy_mm - h_mm / 2.0) / 1000.0
+            unit_m = unit_mm / 1000.0
+            if ex.bl_meta:
+                bl_code = encode_bl_18bit(
+                    ex.bl_meta.poe_mode,
+                    ex.index,
+                    ex.bl_meta.multi_curve,
+                    ex.bl_meta.region_type,
+                    ex.bl_meta.func_family,
+                    ex.bl_meta.pi_flag,
+                    ex.bl_meta.b_code,
+                )["code18"]
+            else:
+                bl_code = "—"
         else:
             ox_mm, oy_mm = w_mm / 2.0, h_mm / 2.0
             dx_m, dz_m = 0.0, 0.0
+            unit_m = config.global_config.unit_scale_mm / 1000.0
+            bl_code = "—"
 
-        dist_l = ox_mm
-        dist_r = w_mm - ox_mm
-        dist_t = h_mm - oy_mm
-        dist_b = oy_mm
-        if ex.math is not None:
-            fn_label = (
-                f"{ex.math.label_latex}, {ex.math.label2_latex}"
-                if ex.math.label2_latex
-                else ex.math.label_latex
-            )
-        else:
-            fn_label = "—"
-
+        fn_label = f"${ex.math.label_latex}$" if (ex.math and not ex.math.label_latex.startswith("$")) else (ex.math.label_latex if ex.math else "—")
         t2_rows.append([
             ex.ws_id,
-            f"0x{code16:04X}",
+            str(bl_code),
             fn_label,
+            f"{unit_m:.3f} m",
             f"({ox_mm:.1f}, {oy_mm:.1f})",
-            f"{dist_l:.1f} / {dist_r:.1f} / {dist_t:.1f} / {dist_b:.1f}",
             f"({dx_m:+.4f}, {dz_m:+.4f})",
         ])
 
     t2_top_y = t2_title_y - 5.0
     avail_h = max(25.0, t2_top_y - 20.0)
-    row_h = min(6.2, (avail_h - 6.0) / max(1, len(t2_rows)))
+    row_h = min(6.4, (avail_h - 6.0) / max(1, len(t2_rows)))
     _draw_table(
         ax,
         15.0,
         t2_top_y,
-        [16.0, 20.0, 32.0, 26.0, 48.0, 38.0],
-        ["Mã bài", "Code 16-bit", "Hàm số", "O (x, y) mm", "Cách 4 lề (T / P / Tr / D) mm", "Unity Offset (ΔX, ΔZ) m"],
+        [16.0, 34.0, 48.0, 20.0, 26.0, 36.0],
+        ["Mã bài", "BL SplitCode 18-bit", "Hàm số", "unitScale", "O (x, y) mm", "Unity Offset (ΔX, ΔZ) m"],
         t2_rows,
         row_h=row_h,
         header_h=5.8,
-        fontsize=6.8,
+        fontsize=6.3,
         col_aligns=["center", "center", "center", "center", "center", "center"],
     )
 
-    # Footer + 5.0 cm print verification ruler
     ax.plot([15.0, 195.0], [14.5, 14.5], color="#DDDDDD", lw=0.6)
-    draw_verification_ruler(ax, "Toán 12 AR • Bản vẽ kỹ thuật WS-00", colors)
+    draw_verification_ruler(ax, "Toán 12 AR • Bản vẽ kỹ thuật WS-00 (A1.5-Universal v2)", colors)
     return fig
 
 
 def export_ws00_spec(
     config: PipelineConfig,
-    codebook: List[int],
     manifest_entries: List[Dict[str, Any]],
     spec_dir: Path,
 ) -> Dict[str, Path]:
@@ -669,7 +590,7 @@ def export_ws00_spec(
     ax.set_aspect("equal")
     ax.axis("off")
 
-    draw_ws00_blueprint(ax, config, codebook, offset_x=pad_mm, offset_y=pad_mm)
+    draw_ws00_blueprint(ax, config, offset_x=pad_mm, offset_y=pad_mm)
 
     svg_path = spec_dir / "WS-00.svg"
     png_path = spec_dir / "WS-00.png"
@@ -683,7 +604,7 @@ def export_ws00_spec(
             rgb = rgb.resize(expected_px, Image.Resampling.LANCZOS)
         rgb.save(png_path, format="PNG", dpi=(dpi, dpi), optimize=True)
 
-    fig_a4 = draw_ws00_a4_page(config, codebook, manifest_entries)
+    fig_a4 = draw_ws00_a4_page(config, manifest_entries)
     pdf_path = spec_dir / "WS-00_A4.pdf"
     fig_a4.savefig(pdf_path, format="pdf", facecolor=bg)
     plt.close(fig_a4)
