@@ -856,5 +856,169 @@ namespace Grapher.Tracking.Tests
                 ws01.SetActiveRegistryForEditorTest(false);
             }
         }
+
+        [Test]
+        public void Overlay_MarkerSignalSnapshot_ReportsDetectedCountAndCompactSummary()
+        {
+            var ws01 = CreateTargetOrigin(NewTestTargetId("sig_ws01"), withGraphRoot: true);
+            var ws02 = CreateTargetOrigin(NewTestTargetId("sig_ws02"), withGraphRoot: true);
+            var ws03 = CreateTargetOrigin(NewTestTargetId("sig_ws03"), withGraphRoot: true);
+
+            var serialized01 = new SerializedObject(ws01);
+            serialized01.FindProperty("_targetId").stringValue = "WS-01";
+            serialized01.ApplyModifiedPropertiesWithoutUndo();
+
+            var serialized02 = new SerializedObject(ws02);
+            serialized02.FindProperty("_targetId").stringValue = "WS-02";
+            serialized02.ApplyModifiedPropertiesWithoutUndo();
+
+            var serialized03 = new SerializedObject(ws03);
+            serialized03.FindProperty("_targetId").stringValue = "WS-03";
+            serialized03.ApplyModifiedPropertiesWithoutUndo();
+
+            var targets = new List<TargetOrigin> { ws01, ws02, ws03 };
+            var snapshot = new List<RuntimeCalibrationOverlay.MarkerSignalInfo>();
+
+            var count0 = RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws01, snapshot);
+            Assert.AreEqual(0, count0);
+            Assert.AreEqual(3, snapshot.Count);
+            Assert.IsTrue(snapshot[0].IsSelected);
+            Assert.IsFalse(snapshot[1].IsSelected);
+            Assert.AreEqual("○WS-01 · ○WS-02 · ○WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
+
+            ws01.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            ws02.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            var count2 = RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws02, snapshot);
+            Assert.AreEqual(2, count2);
+            Assert.IsTrue(snapshot[0].IsDetected);
+            Assert.IsTrue(snapshot[1].IsDetected);
+            Assert.IsFalse(snapshot[2].IsDetected);
+            Assert.AreEqual("●WS-01 · ◐WS-02 · ○WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
+
+            ws03.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            var count3 = RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws03, snapshot);
+            Assert.AreEqual(3, count3);
+            Assert.AreEqual("●WS-01 · ◐WS-02 · ●WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
+        }
+
+        private Camera CreateTopDownTestCamera()
+        {
+            var camGo = new GameObject("TestTopDownCamera");
+            _createdObjects.Add(camGo);
+            camGo.transform.position = new Vector3(0f, 0.5f, 0f);
+            camGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 60f;
+            cam.aspect = 1f;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 100f;
+            return cam;
+        }
+
+        [Test]
+        public void Router_WithCamera_PrefersCenteredTrackedTargetAndRespectsMargin()
+        {
+            var cam = CreateTopDownTestCamera();
+            var ws01 = CreateTargetOrigin(NewTestTargetId("cam_ws01"), withGraphRoot: false);
+            var ws03 = CreateTargetOrigin(NewTestTargetId("cam_ws03"), withGraphRoot: false);
+
+            ws01.transform.position = new Vector3(-0.20f, 0f, 0f); // gần rìa trái khung hình
+            ws03.transform.position = new Vector3(0f, 0f, 0f);     // chính giữa tâm camera
+
+            var routerGo = new GameObject("TestCameraRouter");
+            _createdObjects.Add(routerGo);
+            var router = routerGo.AddComponent<ActiveTargetOriginRouter>();
+            router.SetCameraForTest(cam);
+            router.SetExplicitTargets(new[] { ws01, ws03 });
+
+            ws01.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            router.RefreshActiveTarget();
+            Assert.AreEqual(ws01, router.ActiveTarget);
+
+            // Cả hai cùng Tracked nhưng ws03 nằm giữa tâm camera (> 0.08 biên) -> chuyển sang ws03
+            ws03.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            router.RefreshActiveTarget();
+            Assert.AreEqual(ws03, router.ActiveTarget);
+
+            // Khi ws01 dời lại gần tâm (chênh lệch < 0.08) -> hysteresis giữ nguyên ws03
+            ws03.transform.position = new Vector3(0.02f, 0f, 0f);
+            ws01.transform.position = new Vector3(0f, 0f, 0f);
+            router.RefreshActiveTarget();
+            Assert.AreEqual(ws03, router.ActiveTarget);
+        }
+
+        [Test]
+        public void Router_WithCamera_IgnoresOffscreenExtendedTrackedTarget()
+        {
+            var cam = CreateTopDownTestCamera();
+            var ws01 = CreateTargetOrigin(NewTestTargetId("off_ws01"), withGraphRoot: false);
+            var ws03 = CreateTargetOrigin(NewTestTargetId("off_ws03"), withGraphRoot: false);
+
+            ws01.transform.position = new Vector3(5.0f, 0f, 0f); // ngoài hẳn khung hình
+            ws03.transform.position = new Vector3(0f, 0f, 0f);   // trong tâm khung hình
+
+            var routerGo = new GameObject("TestOffscreenRouter");
+            _createdObjects.Add(routerGo);
+            var router = routerGo.AddComponent<ActiveTargetOriginRouter>();
+            router.SetCameraForTest(cam);
+            router.SetExplicitTargets(new[] { ws01, ws03 });
+
+            // ws01 ở ngoài khung hình nhưng đang ExtendedTracked, ws03 mất dấu: không giữ nhầm ws01 là IsTracked = true
+            ws01.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            ws03.SetTrackingStateForEditorTest(TrackingState.TrackingLost);
+            router.RefreshActiveTarget();
+            Assert.IsFalse(router.IsTracked);
+
+            // Nếu ws03 trong khung hình chuyển sang ExtendedTracked (che tay) thì giữ bám đúng ws03
+            ws03.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            router.RefreshActiveTarget();
+            Assert.AreEqual(ws03, router.ActiveTarget);
+            Assert.IsTrue(router.IsTracked);
+        }
+
+        [Test]
+        public void Router_DwellDebounceAndManualLock_FiltersBriefFlickerAndHonorsLock()
+        {
+            var cam = CreateTopDownTestCamera();
+            var ws01 = CreateTargetOrigin(NewTestTargetId("dwell_ws01"), withGraphRoot: false);
+            var ws03 = CreateTargetOrigin(NewTestTargetId("dwell_ws03"), withGraphRoot: false);
+
+            ws01.transform.position = new Vector3(-0.20f, 0f, 0f);
+            ws03.transform.position = new Vector3(0f, 0f, 0f);
+
+            var routerGo = new GameObject("TestDwellRouter");
+            _createdObjects.Add(routerGo);
+            var router = routerGo.AddComponent<ActiveTargetOriginRouter>();
+            router.SetCameraForTest(cam);
+            router.SetExplicitTargets(new[] { ws01, ws03 });
+
+            ws01.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            router.RefreshActiveTarget(1.00f, applyDwell: false);
+            Assert.AreEqual(ws01, router.ActiveTarget);
+
+            // ws03 mới lóe Tracked ở t=1.10s (chưa đủ 0.25s dwell) -> chưa chuyển
+            ws03.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            router.RefreshActiveTarget(1.10f, applyDwell: true);
+            Assert.AreEqual(ws01, router.ActiveTarget);
+
+            router.RefreshActiveTarget(1.30f, applyDwell: true);
+            Assert.AreEqual(ws01, router.ActiveTarget);
+
+            // Đủ 0.25s ổn định (1.36s - 1.10s >= 0.25s) -> mới chuyển sang ws03
+            router.RefreshActiveTarget(1.36f, applyDwell: true);
+            Assert.AreEqual(ws03, router.ActiveTarget);
+
+            // Khóa cứng vào ws03: dù ws03 mất dấu và ws01 nằm tâm vẫn giữ ws03 cho tới khi bỏ khóa
+            router.SetLockedTarget(ws03);
+            ws03.SetTrackingStateForEditorTest(TrackingState.TrackingLost);
+            ws01.transform.position = new Vector3(0f, 0f, 0f);
+            router.RefreshActiveTarget(2.00f, applyDwell: true);
+            Assert.AreEqual(ws03, router.ActiveTarget);
+
+            router.SetLockedTarget(null);
+            router.RefreshActiveTarget(2.01f, applyDwell: false);
+            Assert.AreEqual(ws01, router.ActiveTarget);
+        }
     }
 }

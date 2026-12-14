@@ -157,6 +157,62 @@ namespace Grapher.UI.Tests
             Assert.That(_root.Q("step-3-panel").ClassListContains("hidden"), Is.True);
         }
 
+        [Test]
+        public void WorksheetPresets_DrawCorrectFunctionsAndModesForWS01WS02WS03()
+        {
+            _targetOrigin.IsTracked = true;
+
+            _targetOrigin.TargetId = "WS-01";
+            _controller.ResetState();
+            _controller.ShowStep2();
+            Assert.That(_graphRenderer.LastUpperExpression, Is.EqualTo("sin(x)"));
+            Assert.That(_graphRenderer.LastLowerExpression, Is.Null);
+            Assert.That(_graphRenderer.LastA, Is.EqualTo(0f));
+            Assert.That(_graphRenderer.LastB, Is.EqualTo(2f * Mathf.PI).Within(1e-4f));
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(SolidViewMode.Area));
+
+            _targetOrigin.TargetId = "WS-02";
+            _controller.ResetState();
+            _controller.ShowStep3();
+            Assert.That(_graphRenderer.LastUpperExpression, Is.EqualTo("2*x - x^2"));
+            Assert.That(_graphRenderer.LastLowerExpression, Is.Null);
+            Assert.That(_graphRenderer.LastA, Is.EqualTo(0f));
+            Assert.That(_graphRenderer.LastB, Is.EqualTo(2f));
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(SolidViewMode.Disks));
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+
+            _targetOrigin.TargetId = "WS-03";
+            _controller.ResetState();
+            _controller.ShowStep3();
+            Assert.That(_graphRenderer.LastUpperExpression, Is.EqualTo("sqrt(x)"));
+            Assert.That(_graphRenderer.LastLowerExpression, Is.EqualTo("x^2"));
+            Assert.That(_graphRenderer.LastA, Is.EqualTo(0f));
+            Assert.That(_graphRenderer.LastB, Is.EqualTo(1f));
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(SolidViewMode.Solid));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+        }
+
+        [Test]
+        public void TargetSwitch_WhenActiveMarkerChanges_AutomaticallyRedrawsForNewWorksheet()
+        {
+            _targetOrigin.IsTracked = true;
+            _targetOrigin.TargetId = "WS-01";
+            _controller.ShowStep3();
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            Assert.That(_graphRenderer.LastUpperExpression, Is.EqualTo("sin(x)"));
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(SolidViewMode.Area));
+
+            _targetOrigin.TargetId = "WS-03";
+            var switched = _controller.RefreshForTargetChange();
+
+            Assert.That(switched, Is.True);
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(2));
+            Assert.That(_graphRenderer.LastUpperExpression, Is.EqualTo("sqrt(x)"));
+            Assert.That(_graphRenderer.LastLowerExpression, Is.EqualTo("x^2"));
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(SolidViewMode.Solid));
+            Assert.That(_root.Q<Label>("header-title").text, Does.Contain("WS-03"));
+        }
+
         private static void Submit(VisualElement target)
         {
             using var evt = NavigationSubmitEvent.GetPooled();
@@ -166,8 +222,8 @@ namespace Grapher.UI.Tests
 
         private sealed class FakeTargetOrigin : ITargetOrigin
         {
-            public string TargetId => "test_target";
-            public Transform OriginTransform => null;
+            public string TargetId { get; set; } = "test_target";
+            public Transform OriginTransform { get; set; }
             public bool IsTracked { get; set; }
         }
 
@@ -175,6 +231,11 @@ namespace Grapher.UI.Tests
         {
             public readonly Dictionary<GraphLayer, bool> Layers = new Dictionary<GraphLayer, bool>();
             public int DrawCallCount { get; private set; }
+            public string LastUpperExpression { get; private set; }
+            public string LastLowerExpression { get; private set; }
+            public float LastA { get; private set; }
+            public float LastB { get; private set; }
+            public Transform LastParent { get; private set; }
             public int DiskCount { get; private set; } = 4;
             public float SliceX { get; private set; }
             public float SliceRadius => 1f;
@@ -183,12 +244,22 @@ namespace Grapher.UI.Tests
             public string Draw(string expression, float a, float b, Transform parent)
             {
                 DrawCallCount++;
+                LastUpperExpression = expression;
+                LastLowerExpression = null;
+                LastA = a;
+                LastB = b;
+                LastParent = parent;
                 return null;
             }
 
             public string Draw(string upperExpression, string lowerExpression, float a, float b, Transform parent)
             {
                 DrawCallCount++;
+                LastUpperExpression = upperExpression;
+                LastLowerExpression = lowerExpression;
+                LastA = a;
+                LastB = b;
+                LastParent = parent;
                 return null;
             }
 

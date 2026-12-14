@@ -26,6 +26,32 @@ namespace Grapher.Tracking.Calibration
             BottomRight = 3
         }
 
+        public readonly struct MarkerSignalInfo
+        {
+            public readonly TargetOrigin Target;
+            public readonly string TargetId;
+            public readonly string VuforiaName;
+            public readonly TrackingState State;
+            public readonly bool IsDetected;
+            public readonly bool IsSelected;
+
+            public MarkerSignalInfo(
+                TargetOrigin target,
+                string targetId,
+                string vuforiaName,
+                TrackingState state,
+                bool isDetected,
+                bool isSelected)
+            {
+                Target = target;
+                TargetId = targetId;
+                VuforiaName = vuforiaName;
+                State = state;
+                IsDetected = isDetected;
+                IsSelected = isSelected;
+            }
+        }
+
         private enum OverlayTab
         {
             Calibration = 0,
@@ -59,6 +85,7 @@ namespace Grapher.Tracking.Calibration
         private readonly CalibrationMeasurementSession _fallbackSession = new CalibrationMeasurementSession();
         private readonly TrackingState[] _stabilityBuffer = new TrackingState[StabilityBufferCapacity];
         private readonly StringBuilder _markerSummaryBuilder = new StringBuilder(128);
+        private readonly List<MarkerSignalInfo> _signalSnapshot = new List<MarkerSignalInfo>(8);
         private readonly PaperRulerVisual _rulerVisual = new PaperRulerVisual();
 
         private bool _isVisible;
@@ -66,6 +93,7 @@ namespace Grapher.Tracking.Calibration
         private int _selectedTargetIndex;
         private TargetOrigin _cachedTarget;
         private CalibrationTestRig _cachedRig;
+        private ActiveTargetOriginRouter _cachedRouter;
         private Camera _cachedCamera;
 
         private float _stepMeters = 0.0005f;
@@ -251,6 +279,8 @@ namespace Grapher.Tracking.Calibration
             switch (_activeTab)
             {
                 case OverlayTab.Calibration:
+                    DrawMarkerSignalBoard();
+                    GUILayout.Space(6f);
                     DrawOffsetControls();
                     GUILayout.Space(6f);
                     DrawScaleControls();
@@ -429,6 +459,145 @@ namespace Grapher.Tracking.Calibration
             }
         }
 
+        private void DrawMarkerSignalBoard()
+        {
+            var detectedCount = BuildMarkerSignalSnapshot(TargetOrigin.ActiveTargets, _cachedTarget, _signalSnapshot);
+            var prevColor = GUI.color;
+            GUI.color = detectedCount > 0 ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.55f, 0.55f);
+            GUILayout.Label($"Tín hiệu nhận diện: {detectedCount}/{_signalSnapshot.Count} marker", _labelStyle);
+
+            for (var i = 0; i < _signalSnapshot.Count; i++)
+            {
+                var sig = _signalSnapshot[i];
+                string icon;
+                string stateText;
+                switch (sig.State)
+                {
+                    case TrackingState.Tracked:
+                        GUI.color = new Color(0.45f, 1f, 0.55f);
+                        icon = "●";
+                        stateText = "Đang nhận";
+                        break;
+                    case TrackingState.ExtendedTracked:
+                        GUI.color = new Color(1f, 0.85f, 0.35f);
+                        icon = "◐";
+                        stateText = "Giữ bám";
+                        break;
+                    default:
+                        GUI.color = new Color(0.8f, 0.8f, 0.8f);
+                        icon = "○";
+                        stateText = "Chưa thấy";
+                        break;
+                }
+
+                var selectedPrefix = sig.IsSelected ? "[★] " : string.Empty;
+                var vuforiaSuffix = string.IsNullOrEmpty(sig.VuforiaName)
+                    || string.Equals(sig.VuforiaName, sig.TargetId, StringComparison.OrdinalIgnoreCase)
+                    ? string.Empty
+                    : $" ({sig.VuforiaName})";
+                var rowLabel = $"{selectedPrefix}{icon} {sig.TargetId}{vuforiaSuffix} · {stateText}";
+
+                if (GUILayout.Button(rowLabel, _buttonStyle, GUILayout.Height(24f)))
+                {
+                    SelectTarget(sig.Target, disableAutoFollow: true);
+                }
+            }
+
+            GUI.color = prevColor;
+
+            var router = ResolveRouter();
+            if (router != null && _cachedTarget != null)
+            {
+                var isLockedToAny = router.LockedTarget != null;
+                var lockBtnText = isLockedToAny
+                    ? $"Đang khóa đồ thị: {router.LockedTarget.TargetId} (Bấm để mở tự động)"
+                    : $"Khóa đồ thị theo {_cachedTarget.TargetId}";
+                if (GUILayout.Button(lockBtnText, _buttonStyle, GUILayout.Height(26f)))
+                {
+                    router.SetLockedTarget(isLockedToAny ? null : _cachedTarget);
+                    _statusMessage = isLockedToAny
+                        ? "Đã mở lại chọn marker tự động theo tâm camera."
+                        : $"Đã khóa cứng đồ thị theo {_cachedTarget.TargetId}.";
+                }
+            }
+        }
+
+        /// <summary>
+        /// Thu thập trạng thái tín hiệu nhận diện hiện tại của toàn bộ TargetOrigin đang bật.
+        /// Trả về số marker đang ở trạng thái Tracked hoặc ExtendedTracked.
+        /// </summary>
+        public static int BuildMarkerSignalSnapshot(
+            IReadOnlyList<TargetOrigin> targets,
+            TargetOrigin selectedTarget,
+            List<MarkerSignalInfo> output)
+        {
+            if (output == null)
+            {
+                return 0;
+            }
+
+            output.Clear();
+            if (targets == null)
+            {
+                return 0;
+            }
+
+            var detected = 0;
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var target = targets[i];
+                if (target == null)
+                {
+                    continue;
+                }
+
+                var state = target.CurrentState;
+                var isDetected = state == TrackingState.Tracked || state == TrackingState.ExtendedTracked;
+                if (isDetected)
+                {
+                    detected++;
+                }
+
+                output.Add(new MarkerSignalInfo(
+                    target: target,
+                    targetId: target.TargetId,
+                    vuforiaName: target.GetVuforiaTargetName(),
+                    state: state,
+                    isDetected: isDetected,
+                    isSelected: target == selectedTarget));
+            }
+
+            return detected;
+        }
+
+        /// <summary>
+        /// Định dạng chuỗi tóm tắt tín hiệu các marker (ví dụ: "●WS-01 · ◐WS-02 · ○WS-03").
+        /// </summary>
+        public static string FormatCompactSignalLine(IReadOnlyList<MarkerSignalInfo> signals)
+        {
+            if (signals == null || signals.Count == 0)
+            {
+                return "Chưa có marker";
+            }
+
+            var sb = new StringBuilder(64);
+            for (var i = 0; i < signals.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(" · ");
+                }
+
+                var sig = signals[i];
+                var icon = sig.State == TrackingState.Tracked
+                    ? '●'
+                    : (sig.State == TrackingState.ExtendedTracked ? '◐' : '○');
+                sb.Append(icon).Append(string.IsNullOrEmpty(sig.TargetId) ? "-" : sig.TargetId);
+            }
+
+            return sb.ToString();
+        }
+
         private void DrawOffsetControls()
         {
             var offset = _cachedTarget.ActiveOriginOffsetMeters;
@@ -533,9 +702,11 @@ namespace Grapher.Tracking.Calibration
 
         private void DrawMiniDistanceHud(float viewWidth)
         {
-            var hudWidth = Mathf.Min(260f, viewWidth - 20f);
+            var detectedCount = BuildMarkerSignalSnapshot(TargetOrigin.ActiveTargets, _cachedTarget, _signalSnapshot);
+            var hasSignals = _signalSnapshot.Count > 0;
+            var hudWidth = Mathf.Min(270f, viewWidth - 20f);
             var hasMeasurement = TryGetCurrentRulerMeasurement(out var m);
-            var hudHeight = hasMeasurement ? 108f : 86f;
+            var hudHeight = 86f + (hasSignals ? 22f : 0f) + (hasMeasurement ? 22f : 0f);
             var hudRect = new Rect(10f, 78f, hudWidth, hudHeight);
             _lastMiniHudRect = hudRect;
 
@@ -553,6 +724,14 @@ namespace Grapher.Tracking.Calibration
                 _lastMiniHudRect = Rect.zero;
             }
             GUILayout.EndHorizontal();
+
+            if (hasSignals)
+            {
+                var prevSignalColor = GUI.color;
+                GUI.color = detectedCount > 0 ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.55f, 0.55f);
+                GUILayout.Label($"Tín hiệu ({detectedCount}/{_signalSnapshot.Count}): {FormatCompactSignalLine(_signalSnapshot)}", _labelStyle);
+                GUI.color = prevSignalColor;
+            }
 
             var metrics = GetCurrentCameraPaperMetrics();
             if (metrics.IsValid)
@@ -1335,43 +1514,36 @@ namespace Grapher.Tracking.Calibration
                 return;
             }
 
-            if (!needsInitialBind && _cachedTarget.CurrentState == TrackingState.Tracked)
+            var router = ResolveRouter();
+            if (_autoFollowTrackedMarker && router != null && router.ActiveTarget != null && router.ActiveTarget.isActiveAndEnabled)
             {
+                if (needsInitialBind || router.ActiveTarget != _cachedTarget)
+                {
+                    SelectTarget(router.ActiveTarget, disableAutoFollow: false);
+                }
                 return;
             }
 
-            var bestIndex = FindPreferredTargetIndex(targets, needsInitialBind ? 0 : _selectedTargetIndex);
-            if (needsInitialBind || targets[bestIndex] != _cachedTarget)
+            var preferred = ActiveTargetOriginRouter.SelectPreferredTarget(targets, _cachedTarget, GetActiveCamera());
+            if (preferred == null)
             {
-                _selectedTargetIndex = bestIndex;
-                BindTarget(targets[bestIndex]);
+                var fallbackIdx = needsInitialBind ? 0 : Mathf.Clamp(_selectedTargetIndex, 0, targets.Count - 1);
+                preferred = targets[fallbackIdx];
+            }
+
+            if (needsInitialBind || preferred != _cachedTarget)
+            {
+                SelectTarget(preferred, disableAutoFollow: false);
             }
         }
 
-        private int FindPreferredTargetIndex(IReadOnlyList<TargetOrigin> targets, int fallbackIndex)
+        private ActiveTargetOriginRouter ResolveRouter()
         {
-            for (var i = 0; i < targets.Count; i++)
+            if (_cachedRouter == null)
             {
-                if (targets[i].CurrentState == TrackingState.Tracked)
-                {
-                    return i;
-                }
+                _cachedRouter = GetComponent<ActiveTargetOriginRouter>();
             }
-
-            if (_cachedTarget != null && _cachedTarget.isActiveAndEnabled && _cachedTarget.CurrentState == TrackingState.ExtendedTracked)
-            {
-                return Mathf.Clamp(fallbackIndex, 0, targets.Count - 1);
-            }
-
-            for (var i = 0; i < targets.Count; i++)
-            {
-                if (targets[i].CurrentState == TrackingState.ExtendedTracked)
-                {
-                    return i;
-                }
-            }
-
-            return Mathf.Clamp(fallbackIndex, 0, targets.Count - 1);
+            return _cachedRouter;
         }
 
         /// <summary>Chọn trực tiếp một TargetOrigin làm marker đang hiệu chuẩn/đo kiểm.</summary>

@@ -119,3 +119,9 @@
 - **Thiết bị 2:** **Huawei P40 Pro** (`HarmonyOS 4.2.0`, kiểm tra ngày `07/12/2026`).
   - Cài đặt và chạy APK bình thường; nhận diện marker và dựng đồ thị từ NCalc ổn định trên máy thật.
 - **Kết luận (`S2-06`):** **Đạt** — APK có gọi NCalc chạy ổn định trên đủ **2 máy thật** (`Google Pixel 4 XL` và `Huawei P40 Pro`).
+
+### 4.5. Kiểm chứng đa phiếu & chốt bộ marker A1.5 (`S7-21`, `S7-23` — 13/12/2026)
+
+- **Thử nghiệm đa phiếu trên máy thật:** Đặt cả 3 phiếu in **A1.5** (`WS-01`, `WS-02`, `WS-03`) gần nhau trên mặt bàn trước camera; Vuforia nhận diện chính xác từng marker theo đúng mã phiếu, không nhận nhầm giữa các phiếu.
+- **Sai số căn chỉnh sau hiệu chuẩn:** Đo kiểm lại trên máy thật với thước đo thực tế tích hợp trong `RuntimeCalibrationOverlay`, sai số rất nhỏ và nằm gọn trong ngưỡng Gate 1 (`<= 3 mm`).
+- **Quyết định (`S7-21`):** **Chốt giữ nguyên bộ marker A1.5 hiện tại** cho giai đoạn thử nghiệm người dùng Sprint 7–8.
