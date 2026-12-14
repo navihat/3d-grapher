@@ -29,7 +29,7 @@ Thiết kế bài học và lập luận lý thuyết học tập: [`Docs/planni
 
 | Phần | Đã có | Đang làm |
 | --- | --- | --- |
-| Tracking (Duy) | Marker A1.5 WS-01..03 đạt 4/5 sao; gốc O và tỉ lệ theo từng phiếu; bộ công cụ hiệu chỉnh và đo Gate 1 trên máy; chạy trên Pixel 4 XL và Huawei P40 Pro | Đưa hiệu chuẩn vào `Main.unity`; giảm độ giống nhau giữa các phiếu |
+| Tracking (Duy) | Marker A1.5-Universal v2 (`3D_Grapher_final`) WS-01..03 đều đạt 5/5 sao trên Vuforia; gốc O và tỉ lệ theo từng phiếu; tích hợp 3 target vào `Main.unity` và bộ công cụ hiệu chỉnh/đo trên Pixel 4 XL và Huawei P40 Pro | Xuất PDF phiếu in chính thức; ghép prefab UI mới và build APK đánh giá |
 | Vẽ đồ thị (Thái) | Parser biểu thức kiểu SGK (NCalc); đường cong, miền, khối tròn xoay; kiểm tra miền xác định; chồng n đĩa; mặt cắt | Hai đồ thị (miền giữa f và g, khối có lõi rỗng) |
 | Bài tập và UI (Hùng) | Bộ 3 bài POE; UI 3 bước (quét phiếu → chọn trục → khối và lát cắt) bằng UI Toolkit | Dữ liệu bài tập, bước dự đoán, bàn phím toán, chấm điểm |
 
