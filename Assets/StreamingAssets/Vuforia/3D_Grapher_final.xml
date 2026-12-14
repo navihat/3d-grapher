@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QCARConfig>
+  <Tracking>
+    <ImageTarget name="ws-00" size="0.180000 0.143810" />
+    <ImageTarget name="ws-03" size="0.180000 0.134958" />
+    <ImageTarget name="ws-02" size="0.180000 0.134958" />
+    <ImageTarget name="ws-01" size="0.180000 0.134958" />
+  </Tracking>
+</QCARConfig>

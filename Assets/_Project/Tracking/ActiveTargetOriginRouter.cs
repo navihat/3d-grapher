@@ -7,7 +7,8 @@ namespace Grapher.Tracking
 {
     /// <summary>
     /// Định tuyến ITargetOrigin duy nhất cho UI/Graphing/Exercises khi Scene có nhiều ImageTarget (WS-01..03).
-    /// Tự động ưu tiên target đang Tracked > ExtendedTracked, giữ nguyên target hiện tại nếu cùng mức ưu tiên.
+    /// Tự động ưu tiên target đang Tracked > ExtendedTracked trong khung hình camera, ưu tiên marker gần tâm màn hình
+    /// kèm ngưỡng chống nhảy (hysteresis + dwell) để tránh giữ nhầm hoặc nhảy qua lại giữa các phiếu.
     /// </summary>
     [DisallowMultipleComponent]
     public class ActiveTargetOriginRouter : MonoBehaviour, ITargetOrigin
@@ -16,10 +17,30 @@ namespace Grapher.Tracking
         [SerializeField] private List<TargetOrigin> _explicitTargets = new List<TargetOrigin>();
         [SerializeField] private bool _useAllActiveTargetsWhenEmpty = true;
 
+        [Header("Chống giữ nhầm & nhảy qua lại giữa nhiều phiếu")]
+        [Tooltip("Ưu tiên marker đang nằm gần tâm camera hơn khi nhiều marker cùng được nhận diện")]
+        [SerializeField] private bool _preferTargetClosestToCameraCenter = true;
+        [Tooltip("Chênh lệch khoảng cách tâm viewport tối thiểu để chuyển sang marker mới")]
+        [SerializeField, Range(0f, 0.35f)] private float _centerSwitchMargin = 0.08f;
+        [Tooltip("Thời gian trễ xác nhận (giây) trước khi đổi sang marker khác để lọc nhiễu 1–2 khung hình")]
+        [SerializeField, Range(0f, 1.5f)] private float _switchDwellSeconds = 0.25f;
+        [Tooltip("Bỏ qua trạng thái ExtendedTracked của marker đã rời khỏi khung hình camera")]
+        [SerializeField] private bool _ignoreOffscreenExtendedTargets = true;
+        [Tooltip("Biên mở rộng quanh khung hình chuẩn [0..1] cho marker đang giữ bám (ExtendedTracked)")]
+        [SerializeField, Range(0f, 0.3f)] private float _viewportPadding = 0.12f;
+
         private TargetOrigin _activeTarget;
+        private TargetOrigin _lockedTarget;
+        private TargetOrigin _pendingTarget;
+        private float _pendingSinceTime;
+        private Camera _cameraOverride;
+        private Camera _cachedCamera;
 
         /// <summary>TargetOrigin đang được chọn làm gốc tọa độ chủ động.</summary>
         public TargetOrigin ActiveTarget => _activeTarget;
+
+        /// <summary>TargetOrigin đang được khóa thủ công (null nếu chạy tự động).</summary>
+        public TargetOrigin LockedTarget => _lockedTarget;
 
         /// <summary>Trạng thái tracking hiện tại của target đang chọn.</summary>
         public TrackingState CurrentState => _activeTarget != null ? _activeTarget.CurrentState : TrackingState.Unknown;
@@ -31,7 +52,34 @@ namespace Grapher.Tracking
 
         public Transform OriginTransform => _activeTarget != null ? _activeTarget.OriginTransform : null;
 
-        public bool IsTracked => _activeTarget != null && _activeTarget.IsTracked;
+        public bool IsTracked
+        {
+            get
+            {
+                if (_activeTarget == null)
+                {
+                    return false;
+                }
+
+                if (_activeTarget.CurrentState == TrackingState.Tracked)
+                {
+                    return true;
+                }
+
+                if (_activeTarget.CurrentState == TrackingState.ExtendedTracked)
+                {
+                    if (!_ignoreOffscreenExtendedTargets)
+                    {
+                        return true;
+                    }
+
+                    var cam = ResolveCamera();
+                    return cam == null || IsTargetInViewport(_activeTarget, cam, _viewportPadding);
+                }
+
+                return false;
+            }
+        }
 
         private void OnEnable()
         {
@@ -40,7 +88,7 @@ namespace Grapher.Tracking
 
         private void Update()
         {
-            RefreshActiveTarget();
+            RefreshActiveTarget(Time.unscaledTime, applyDwell: true);
         }
 
         /// <summary>
@@ -64,35 +112,109 @@ namespace Grapher.Tracking
         }
 
         /// <summary>
-        /// Đánh giá lại các ứng viên và chuyển ActiveTarget nếu có marker khác đạt mức tracking tốt hơn.
+        /// Khóa cứng router vào một TargetOrigin cụ thể (truyền null để trở về chế độ tự động).
+        /// </summary>
+        public void SetLockedTarget(TargetOrigin target)
+        {
+            _lockedTarget = target;
+            _pendingTarget = null;
+            RefreshActiveTarget();
+        }
+
+        /// <summary>
+        /// Gán Camera giả lập dùng trong EditMode test (truyền null để dùng lại Camera.main).
+        /// </summary>
+        public void SetCameraForTest(Camera cam)
+        {
+            _cameraOverride = cam;
+        }
+
+        /// <summary>
+        /// Đánh giá lại ngay lập tức các ứng viên và chuyển ActiveTarget nếu cần (không áp dụng độ trễ dwell).
         /// </summary>
         public void RefreshActiveTarget()
         {
-            IReadOnlyList<TargetOrigin> candidates = null;
-            if (_explicitTargets.Count > 0)
+            RefreshActiveTarget(Time.unscaledTime, applyDwell: false);
+        }
+
+        /// <summary>
+        /// Đánh giá lại các ứng viên tại thời điểm unscaledTime; khi applyDwell = true sẽ chờ đủ _switchDwellSeconds
+        /// trước khi chuyển sang marker khác nhằm chống nhấp nháy giữ nhầm trạng thái.
+        /// </summary>
+        public void RefreshActiveTarget(float unscaledTime, bool applyDwell)
+        {
+            TargetOrigin next;
+            if (_lockedTarget != null && IsUsable(_lockedTarget))
             {
-                candidates = _explicitTargets;
+                next = _lockedTarget;
+                applyDwell = false;
             }
-            else if (_useAllActiveTargetsWhenEmpty)
+            else
             {
-                candidates = TargetOrigin.ActiveTargets;
+                var candidates = GetCandidateTargets();
+                next = SelectPreferredTarget(
+                    candidates,
+                    _activeTarget,
+                    ResolveCamera(),
+                    _preferTargetClosestToCameraCenter,
+                    _centerSwitchMargin,
+                    _ignoreOffscreenExtendedTargets,
+                    _viewportPadding);
             }
 
-            var next = SelectPreferredTarget(candidates, _activeTarget);
             if (next == _activeTarget)
             {
+                _pendingTarget = null;
                 return;
             }
 
+            var needsDwell = applyDwell
+                && _switchDwellSeconds > 0f
+                && _activeTarget != null
+                && next != null
+                && IsUsable(_activeTarget);
+
+            if (needsDwell)
+            {
+                if (_pendingTarget != next)
+                {
+                    _pendingTarget = next;
+                    _pendingSinceTime = unscaledTime;
+                    return;
+                }
+
+                if (unscaledTime - _pendingSinceTime < _switchDwellSeconds)
+                {
+                    return;
+                }
+            }
+
+            _pendingTarget = null;
             var previous = _activeTarget;
             _activeTarget = next;
             ActiveTargetChanged?.Invoke(previous, next);
         }
 
         /// <summary>
-        /// Chọn target tối ưu theo thứ tự: Tracked (ưu tiên giữ currentTarget) -> ExtendedTracked (ưu tiên giữ currentTarget) -> fallback khả dụng.
+        /// Chọn target tối ưu theo thứ tự: Tracked -> ExtendedTracked -> fallback khả dụng (không tính camera).
         /// </summary>
         public static TargetOrigin SelectPreferredTarget(IReadOnlyList<TargetOrigin> candidates, TargetOrigin currentTarget)
+        {
+            return SelectPreferredTarget(candidates, currentTarget, camera: null);
+        }
+
+        /// <summary>
+        /// Chọn target tối ưu có xét vị trí trong khung hình camera:
+        /// ưu tiên Tracked gần tâm màn hình (có biên hysteresis), bỏ qua ExtendedTracked đã ra ngoài khung hình.
+        /// </summary>
+        public static TargetOrigin SelectPreferredTarget(
+            IReadOnlyList<TargetOrigin> candidates,
+            TargetOrigin currentTarget,
+            Camera camera,
+            bool preferClosestToCenter = true,
+            float centerSwitchMargin = 0.08f,
+            bool ignoreOffscreenExtended = true,
+            float viewportPadding = 0.12f)
         {
             if (candidates == null || candidates.Count == 0)
             {
@@ -100,32 +222,35 @@ namespace Grapher.Tracking
             }
 
             var currentUsable = IsUsable(currentTarget) && ContainsTarget(candidates, currentTarget);
-            if (currentUsable && currentTarget.CurrentState == TrackingState.Tracked)
+
+            var trackedPick = PickBestInState(
+                candidates,
+                currentTarget,
+                currentUsable,
+                TrackingState.Tracked,
+                camera,
+                preferClosestToCenter,
+                centerSwitchMargin,
+                requireInViewport: false,
+                viewportPadding);
+            if (trackedPick != null)
             {
-                return currentTarget;
+                return trackedPick;
             }
 
-            for (var i = 0; i < candidates.Count; i++)
+            var extendedPick = PickBestInState(
+                candidates,
+                currentTarget,
+                currentUsable,
+                TrackingState.ExtendedTracked,
+                camera,
+                preferClosestToCenter,
+                centerSwitchMargin,
+                requireInViewport: camera != null && ignoreOffscreenExtended,
+                viewportPadding);
+            if (extendedPick != null)
             {
-                var candidate = candidates[i];
-                if (IsUsable(candidate) && candidate.CurrentState == TrackingState.Tracked)
-                {
-                    return candidate;
-                }
-            }
-
-            if (currentUsable && currentTarget.CurrentState == TrackingState.ExtendedTracked)
-            {
-                return currentTarget;
-            }
-
-            for (var i = 0; i < candidates.Count; i++)
-            {
-                var candidate = candidates[i];
-                if (IsUsable(candidate) && candidate.CurrentState == TrackingState.ExtendedTracked)
-                {
-                    return candidate;
-                }
+                return extendedPick;
             }
 
             if (currentUsable)
@@ -142,6 +267,178 @@ namespace Grapher.Tracking
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Kiểm tra gốc tọa độ của target có đang nằm trong khung hình (kèm biên viewportPadding) của camera hay không.
+        /// </summary>
+        public static bool IsTargetInViewport(TargetOrigin target, Camera camera, float viewportPadding = 0.12f)
+        {
+            return TryGetViewportCenterDistance(target, camera, viewportPadding, out var inViewport, out _) && inViewport;
+        }
+
+        private IReadOnlyList<TargetOrigin> GetCandidateTargets()
+        {
+            if (_explicitTargets.Count > 0)
+            {
+                return _explicitTargets;
+            }
+
+            return _useAllActiveTargetsWhenEmpty ? TargetOrigin.ActiveTargets : null;
+        }
+
+        private Camera ResolveCamera()
+        {
+            if (_cameraOverride != null && _cameraOverride.isActiveAndEnabled)
+            {
+                return _cameraOverride;
+            }
+
+            if (_cachedCamera == null || !_cachedCamera.isActiveAndEnabled)
+            {
+                _cachedCamera = Camera.main;
+            }
+
+            return _cachedCamera;
+        }
+
+        private static TargetOrigin PickBestInState(
+            IReadOnlyList<TargetOrigin> candidates,
+            TargetOrigin currentTarget,
+            bool currentUsable,
+            TrackingState requiredState,
+            Camera camera,
+            bool preferClosestToCenter,
+            float centerSwitchMargin,
+            bool requireInViewport,
+            float viewportPadding)
+        {
+            var currentMatchesState = currentUsable && currentTarget.CurrentState == requiredState;
+
+            if (camera == null || (!preferClosestToCenter && !requireInViewport))
+            {
+                if (currentMatchesState)
+                {
+                    return currentTarget;
+                }
+
+                for (var i = 0; i < candidates.Count; i++)
+                {
+                    var candidate = candidates[i];
+                    if (IsUsable(candidate) && candidate.CurrentState == requiredState)
+                    {
+                        return candidate;
+                    }
+                }
+
+                return null;
+            }
+
+            TargetOrigin bestCandidate = null;
+            var bestInViewport = false;
+            var bestDist = float.MaxValue;
+
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (!IsUsable(candidate) || candidate.CurrentState != requiredState)
+                {
+                    continue;
+                }
+
+                if (!TryGetViewportCenterDistance(candidate, camera, viewportPadding, out var inViewport, out var dist))
+                {
+                    continue;
+                }
+
+                if (requireInViewport && !inViewport)
+                {
+                    continue;
+                }
+
+                var isBetter = bestCandidate == null
+                    || (inViewport && !bestInViewport)
+                    || (inViewport == bestInViewport && dist < bestDist);
+
+                if (isBetter)
+                {
+                    bestCandidate = candidate;
+                    bestInViewport = inViewport;
+                    bestDist = dist;
+                }
+            }
+
+            if (bestCandidate == null)
+            {
+                return null;
+            }
+
+            if (!currentMatchesState || bestCandidate == currentTarget)
+            {
+                return bestCandidate;
+            }
+
+            if (!TryGetViewportCenterDistance(currentTarget, camera, viewportPadding, out var currentInViewport, out var currentDist))
+            {
+                return bestCandidate;
+            }
+
+            if (requireInViewport && !currentInViewport)
+            {
+                return bestCandidate;
+            }
+
+            if (!preferClosestToCenter)
+            {
+                return currentInViewport || !bestInViewport ? currentTarget : bestCandidate;
+            }
+
+            if (!currentInViewport && bestInViewport)
+            {
+                return bestCandidate;
+            }
+
+            // Giữ hysteresis theo biên khoảng cách tâm để tránh nhảy qua lại khi 2 phiếu gần nhau.
+            if (currentInViewport && bestInViewport && bestDist + centerSwitchMargin < currentDist)
+            {
+                return bestCandidate;
+            }
+
+            return currentTarget;
+        }
+
+        private static bool TryGetViewportCenterDistance(
+            TargetOrigin target,
+            Camera camera,
+            float viewportPadding,
+            out bool inViewport,
+            out float centerDistance)
+        {
+            inViewport = false;
+            centerDistance = float.MaxValue;
+            if (target == null || camera == null)
+            {
+                return false;
+            }
+
+            var origin = target.OriginTransform;
+            if (origin == null)
+            {
+                return false;
+            }
+
+            var vp = camera.WorldToViewportPoint(origin.position);
+            if (vp.z <= 0.01f)
+            {
+                return true;
+            }
+
+            inViewport = vp.x >= -viewportPadding
+                && vp.x <= 1f + viewportPadding
+                && vp.y >= -viewportPadding
+                && vp.y <= 1f + viewportPadding;
+            centerDistance = Vector2.Distance(new Vector2(vp.x, vp.y), new Vector2(0.5f, 0.5f));
+            return true;
         }
 
         private static bool IsUsable(TargetOrigin target)

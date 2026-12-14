@@ -30,6 +30,52 @@ namespace Grapher.UI
         [Tooltip("Component cài đặt IGraphRenderer (ví dụ GraphRenderer)")]
         [SerializeField] private MonoBehaviour _graphRendererSource;
 
+        [Serializable]
+        public struct WorksheetGraphPreset
+        {
+            public string TargetId;
+            public string DisplayLabel;
+            public string UpperExpression;
+            public string LowerExpression;
+            public float DomainA;
+            public float DomainB;
+            public SolidViewMode PreferredStep3Mode;
+        }
+
+        private static readonly WorksheetGraphPreset[] BuiltInWorksheetPresets =
+        {
+            new WorksheetGraphPreset
+            {
+                TargetId = "WS-01",
+                DisplayLabel = "WS-01 · y = sin x",
+                UpperExpression = "sin(x)",
+                LowerExpression = string.Empty,
+                DomainA = 0f,
+                DomainB = 2f * Mathf.PI,
+                PreferredStep3Mode = SolidViewMode.Area
+            },
+            new WorksheetGraphPreset
+            {
+                TargetId = "WS-02",
+                DisplayLabel = "WS-02 · y = 2x − x²",
+                UpperExpression = "2*x - x^2",
+                LowerExpression = string.Empty,
+                DomainA = 0f,
+                DomainB = 2f,
+                PreferredStep3Mode = SolidViewMode.Disks
+            },
+            new WorksheetGraphPreset
+            {
+                TargetId = "WS-03",
+                DisplayLabel = "WS-03 · y = √x, y = x²",
+                UpperExpression = "sqrt(x)",
+                LowerExpression = "x^2",
+                DomainA = 0f,
+                DomainB = 1f,
+                PreferredStep3Mode = SolidViewMode.Solid
+            }
+        };
+
         [Header("Cấu hình mặc định")]
         [SerializeField] private string _defaultExpression = "x";
         [SerializeField] private float _defaultA = 0f;
@@ -37,10 +83,18 @@ namespace Grapher.UI
         [SerializeField, Range(MinDiskCount, MaxDiskCount)] private int _defaultDiskCount = DefaultDiskCount;
         [SerializeField] private bool _autoAdvanceWhenTracked = true;
 
+        [Header("Đề bài theo từng mã phiếu (WS-01..03)")]
+        [SerializeField] private bool _useWorksheetPresets = true;
+        [SerializeField] private WorksheetGraphPreset[] _worksheetPresets = CreateDefaultWorksheetPresets();
+
         private ITargetOrigin _targetOrigin;
         private IGraphRenderer _graphRenderer;
         private bool _hasDrawnGraph;
         private bool _wasTracked;
+        private string _drawnTargetId;
+        private Transform _drawnOriginTransform;
+        private bool _hasMatchedPreset;
+        private WorksheetGraphPreset _activePreset;
 
         private VisualElement _root;
         private Label _headerTitle;
@@ -86,6 +140,7 @@ namespace Grapher.UI
         public int DiskCount { get; private set; } = DefaultDiskCount;
         public bool IsScanning { get; private set; }
         public bool IsMenuOpen { get; private set; }
+        public string ActiveWorksheetLabel => _hasMatchedPreset ? _activePreset.DisplayLabel : string.Empty;
 
         public event Action<ARMathUIStep> StepChanged;
         public event Action<RotationAxisOption> AxisSelected;
@@ -146,6 +201,10 @@ namespace Grapher.UI
                 IsScanning = false;
                 ShowStep2();
             }
+            else
+            {
+                RefreshForTargetChange();
+            }
         }
 
         /// <summary>
@@ -156,6 +215,82 @@ namespace Grapher.UI
             _targetOrigin = targetOrigin;
             _graphRenderer = graphRenderer;
             _wasTracked = _targetOrigin != null && _targetOrigin.IsTracked;
+        }
+
+        /// <summary>
+        /// Tìm cấu hình hàm số và cận theo mã phiếu (WS-01, WS-02, WS-03).
+        /// </summary>
+        public bool TryResolvePresetForTarget(string targetId, out WorksheetGraphPreset preset)
+        {
+            preset = default;
+            if (!_useWorksheetPresets || string.IsNullOrWhiteSpace(targetId))
+            {
+                return false;
+            }
+
+            var normalized = targetId.Trim();
+            var list = (_worksheetPresets != null && _worksheetPresets.Length > 0)
+                ? _worksheetPresets
+                : BuiltInWorksheetPresets;
+
+            for (var i = 0; i < list.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(list[i].TargetId)
+                    && string.Equals(list[i].TargetId.Trim(), normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = list[i];
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Kiểm tra nếu TargetId hoặc OriginTransform đang track đổi sang phiếu khác thì tự vẽ lại đúng đề bài của phiếu đó.
+        /// </summary>
+        public bool RefreshForTargetChange()
+        {
+            if (_targetOrigin == null || _graphRenderer == null || !_targetOrigin.IsTracked || CurrentStep == ARMathUIStep.ScanWorksheet)
+            {
+                return false;
+            }
+
+            var currentTargetId = _targetOrigin.TargetId ?? string.Empty;
+            var currentOrigin = _targetOrigin.OriginTransform;
+            if (_hasDrawnGraph
+                && string.Equals(currentTargetId, _drawnTargetId, StringComparison.OrdinalIgnoreCase)
+                && currentOrigin == _drawnOriginTransform)
+            {
+                return false;
+            }
+
+            _hasDrawnGraph = false;
+            _drawnTargetId = null;
+            _drawnOriginTransform = null;
+            _hasMatchedPreset = false;
+            _activePreset = default;
+            ClearFeedback();
+            EnsureGraphDrawn();
+            if (!_hasDrawnGraph)
+            {
+                return false;
+            }
+
+            if (CurrentStep == ARMathUIStep.SelectAxis)
+            {
+                UpdateStep2HeaderTitle();
+                ApplyStep2Layers();
+            }
+            else if (CurrentStep == ARMathUIStep.ExploreSolid)
+            {
+                UpdateStep3HeaderTitle();
+                UpdateDiskCountUI();
+                UpdateViewModeUI();
+                ApplyStep3Layers();
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -252,6 +387,10 @@ namespace Grapher.UI
             ActiveViewMode = SolidViewMode.Disks;
             DiskCount = Mathf.Clamp(_defaultDiskCount, MinDiskCount, MaxDiskCount);
             _hasDrawnGraph = false;
+            _drawnTargetId = null;
+            _drawnOriginTransform = null;
+            _hasMatchedPreset = false;
+            _activePreset = default;
 
             if (_diskSlider != null)
             {
@@ -294,6 +433,10 @@ namespace Grapher.UI
 
             _graphRenderer?.Clear();
             _hasDrawnGraph = false;
+            _drawnTargetId = null;
+            _drawnOriginTransform = null;
+            _hasMatchedPreset = false;
+            _activePreset = default;
             StepChanged?.Invoke(CurrentStep);
         }
 
@@ -310,13 +453,9 @@ namespace Grapher.UI
             SetElementVisible(_scanHintPill, false);
             SetElementVisible(_headerActionBtn, true);
 
-            if (_headerTitle != null)
-            {
-                _headerTitle.text = "2 • Đồ thị & Chọn trục";
-            }
-
             SetHeaderIcon(isMenuIcon: false);
             EnsureGraphDrawn();
+            UpdateStep2HeaderTitle();
             ApplyStep2Layers();
             UpdateAxisCardsUI();
             StepChanged?.Invoke(CurrentStep);
@@ -335,13 +474,9 @@ namespace Grapher.UI
             SetElementVisible(_scanHintPill, false);
             SetElementVisible(_headerActionBtn, true);
 
-            if (_headerTitle != null)
-            {
-                _headerTitle.text = "3 • Quan sát đồ thị 3D";
-            }
-
             SetHeaderIcon(isMenuIcon: true);
             EnsureGraphDrawn();
+            UpdateStep3HeaderTitle();
             UpdateDiskCountUI();
             UpdateViewModeUI();
             ApplyStep3Layers();
@@ -611,6 +746,10 @@ namespace Grapher.UI
             SetPopoverMenuOpen(false);
             ClearFeedback();
             _hasDrawnGraph = false;
+            _drawnTargetId = null;
+            _drawnOriginTransform = null;
+            _hasMatchedPreset = false;
+            _activePreset = default;
             DiskCount = Mathf.Clamp(_defaultDiskCount, MinDiskCount, MaxDiskCount);
             if (_diskSlider != null)
             {
@@ -646,6 +785,7 @@ namespace Grapher.UI
                 if (CurrentStep != ARMathUIStep.ScanWorksheet)
                 {
                     ClearFeedback();
+                    RefreshForTargetChange();
                 }
             }
             else if (CurrentStep != ARMathUIStep.ScanWorksheet)
@@ -661,8 +801,22 @@ namespace Grapher.UI
                 return;
             }
 
+            var targetId = _targetOrigin != null ? (_targetOrigin.TargetId ?? string.Empty) : string.Empty;
             var parent = _targetOrigin != null ? _targetOrigin.OriginTransform : null;
-            var error = _graphRenderer.Draw(_defaultExpression, _defaultA, _defaultB, parent);
+            var matched = TryResolvePresetForTarget(targetId, out var preset);
+
+            string error;
+            if (matched)
+            {
+                error = string.IsNullOrWhiteSpace(preset.LowerExpression)
+                    ? _graphRenderer.Draw(preset.UpperExpression, preset.DomainA, preset.DomainB, parent)
+                    : _graphRenderer.Draw(preset.UpperExpression, preset.LowerExpression, preset.DomainA, preset.DomainB, parent);
+            }
+            else
+            {
+                error = _graphRenderer.Draw(_defaultExpression, _defaultA, _defaultB, parent);
+            }
+
             if (!string.IsNullOrEmpty(error))
             {
                 ShowFeedback(error);
@@ -670,6 +824,39 @@ namespace Grapher.UI
             }
 
             _hasDrawnGraph = true;
+            _drawnTargetId = targetId;
+            _drawnOriginTransform = parent;
+            _hasMatchedPreset = matched;
+            _activePreset = matched ? preset : default;
+            if (matched)
+            {
+                ActiveViewMode = preset.PreferredStep3Mode;
+            }
+        }
+
+        private void UpdateStep2HeaderTitle()
+        {
+            if (_headerTitle != null)
+            {
+                _headerTitle.text = _hasMatchedPreset
+                    ? $"2 • {_activePreset.DisplayLabel}"
+                    : "2 • Đồ thị & Chọn trục";
+            }
+        }
+
+        private void UpdateStep3HeaderTitle()
+        {
+            if (_headerTitle != null)
+            {
+                _headerTitle.text = _hasMatchedPreset
+                    ? $"3 • {_activePreset.DisplayLabel}"
+                    : "3 • Quan sát đồ thị 3D";
+            }
+        }
+
+        private static WorksheetGraphPreset[] CreateDefaultWorksheetPresets()
+        {
+            return (WorksheetGraphPreset[])BuiltInWorksheetPresets.Clone();
         }
 
         private void ApplyStep2Layers()
@@ -760,15 +947,16 @@ namespace Grapher.UI
 
             if (!isDiskMode && _modeHintTitle != null && _modeHintDesc != null)
             {
+                var subjectText = _hasMatchedPreset ? _activePreset.DisplayLabel : "y = f(x)";
                 if (ActiveViewMode == SolidViewMode.Area)
                 {
                     _modeHintTitle.text = "Quan sát miền phẳng";
-                    _modeHintDesc.text = "Đang tô miền phẳng giới hạn bởi đồ thị y = f(x) và trục Ox trên đoạn [a; b].";
+                    _modeHintDesc.text = $"Đang tô miền phẳng của {subjectText} trên đoạn [a; b].";
                 }
                 else
                 {
                     _modeHintTitle.text = "Quan sát khối tròn xoay";
-                    _modeHintDesc.text = "Đang hiển thị khối tròn xoay khi quay miền phẳng quanh trục Ox.";
+                    _modeHintDesc.text = $"Đang hiển thị khối tròn xoay của {subjectText} quanh trục Ox.";
                 }
             }
         }

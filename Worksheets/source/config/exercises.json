@@ -5,119 +5,108 @@
     "dpi": 300,
     "safety_margin_mm": 15.0,
     "unit_scale_mm": 10.0,
-    "corner_style": "A1.5",
-    "corner_arm_mm": 22.0,
-    "main_stroke_mm": 0.9,
-    "inner_stroke_mm": 0.45,
-    "stroke_center_gap_mm": 2.1,
-    "step_depth_mm": 1.8,
-    "polygon_size_mm": 3.8,
+    "corner_style": "A1.5-Universal-v2",
+    "corner_arm_mm": 24.5,
+    "main_stroke_mm": 1.4,
+    "inner_stroke_mm": 0.75,
+    "stroke_center_gap_mm": 1.825,
+    "step_depth_mm": 1.2,
+    "polygon_size_mm": 2.85,
+    "show_region_h": false,
     "colors": {
       "background": "#FFFFFF",
-      "corner_line": "#222222",
-      "corner_poly": "#1E1E1E",
-      "axis": "#1F1F1F",
-      "curve": "#111111",
+      "corner_line": "#1A1A1A",
+      "corner_poly": "#1A1A1A",
+      "axis": "#1A1A1A",
+      "curve": "#3D3D3D",
       "hatch": "#BFBFBF",
       "text": "#1A1A1A",
-      "muted": "#555555"
+      "muted": "#3D3D3D"
     }
   },
   "exercises": [
     {
       "ws_id": "WS-01",
       "index": 1,
-      "sheet_label": "Phiếu 01/03 · Dạng 1",
-      "title": "DIỆN TÍCH HÌNH PHẲNG (1 ĐỒ THỊ)",
+      "seed_code": 101,
+      "unit_scale_mm": 10.0,
+      "bl_meta": {
+        "poe_mode": 1,
+        "multi_curve": 0,
+        "region_type": 0,
+        "func_family": 4,
+        "pi_flag": 1,
+        "b_code": 3
+      },
       "math": {
         "exercise_type": "area",
         "expr": "sin(x)",
-        "label_latex": "$y = \\sin x$",
-        "domain_text": "$x \\in [0, 2\\pi]$",
+        "expr_lower": null,
+        "label_latex": "y = \\sin(x),\\ x \\in [0, 2\\pi]",
         "domain": [0.0, 6.283185307179586],
-        "x_axis_range": [-0.5, 6.9],
+        "x_axis_range": [-0.6, 7.0],
         "y_axis_range": [-1.5, 1.6],
-        "unit_scale_mm": 11.0,
-        "x_ticks": [1.5707963267948966, 3.141592653589793, 4.71238898038469, 6.283185307179586],
         "y_ticks": [-1, 1],
-        "special_x_labels": {
-          "1.5707963267948966": "$\\frac{\\pi}{2}$",
-          "3.141592653589793": "$\\pi$",
-          "4.71238898038469": "$\\frac{3\\pi}{2}$",
-          "6.283185307179586": "$2\\pi$"
-        },
-        "area_formula_latex": "$S = \\int_{0}^{2\\pi} |\\sin x|\\,dx = \\int_{0}^{\\pi} \\sin x\\,dx + \\int_{\\pi}^{2\\pi} (-\\sin x)\\,dx$",
-        "step_hint_latex": "$S = [-\\cos x]_{0}^{\\pi} + [\\cos x]_{\\pi}^{2\\pi}$",
+        "landmarks": [[1.5707963267948966, 1.0], [4.71238898038469, -1.0]],
+        "landmark_labels": ["A(π/2, 1)", "B(3π/2, −1)"],
         "exact_area": 4.0
-      },
-      "poe_content": {
-        "predict_prompt": "Kết luận S = 0 đúng hay sai? Dự đoán tỉ số S / S₁ và giải thích vì sao tích phân bằng 0 nhưng S > 0:",
-        "observe_checks": [
-          "Kéo thanh trượt x ∈ [0; 2π]: đồ thị cắt Ox tại x = π, phần trên xanh và phần dưới cam đối xứng?",
-          "Đối chiếu tung độ tại x = π/2 và x = 3π/2 để giải thích dấu tích phân trên [π; 2π]:"
-        ]
       }
     },
     {
       "ws_id": "WS-02",
       "index": 2,
-      "sheet_label": "Phiếu 02/03 · Dạng 2",
-      "title": "THỂ TÍCH KHỐI TRÒN XOAY (1 ĐỒ THỊ)",
+      "seed_code": 102,
+      "unit_scale_mm": 20.0,
+      "bl_meta": {
+        "poe_mode": 1,
+        "multi_curve": 0,
+        "region_type": 1,
+        "func_family": 1,
+        "pi_flag": 0,
+        "b_code": 1
+      },
       "math": {
         "exercise_type": "volume",
         "expr": "2*x - x**2",
-        "label_latex": "$y = 2x - x^2$",
-        "domain_text": "$x \\in [0, 2]$",
+        "expr_lower": null,
+        "label_latex": "y = 2x - x^2,\\ x \\in [0, 2]",
         "domain": [0.0, 2.0],
-        "x_axis_range": [-0.4, 2.5],
-        "y_axis_range": [-0.4, 1.5],
-        "unit_scale_mm": 26.0,
-        "x_ticks": [0.5, 1, 1.5, 2],
+        "x_axis_range": [-0.5, 2.6],
+        "y_axis_range": [-0.5, 1.5],
+        "x_ticks": [1, 2],
         "y_ticks": [1],
-        "special_x_labels": {},
-        "volume_formula_latex": "$V = \\pi \\int_{0}^{2} (2x - x^2)^2\\,dx = \\pi \\int_{0}^{2} (4x^2 - 4x^3 + x^4)\\,dx$",
-        "step_hint_latex": "$V = \\pi \\left[\\frac{4x^3}{3} - x^4 + \\frac{x^5}{5}\\right]_{0}^{2}$",
+        "landmarks": [[1.0, 1.0], [2.0, 0.0]],
+        "landmark_labels": ["A(1, 1)", "B(2, 0)"],
         "exact_volume": 3.351032
-      },
-      "poe_content": {
-        "predict_prompt": "Dự đoán hình dạng khối tròn xoay và so sánh thể tích với hình trụ ngoại tiếp (R = 1, h = 2, V = 2π):",
-        "observe_checks": [
-          "Di chuyển mặt cắt tại x = 0,5; 1; 1,5: mặt cắt là hình tròn bán kính R(x) = 2x - x² hay hình gì?",
-          "Chỉ ra lỗi sai trong lời giải 4π/3 của bạn học sinh (quên thao tác nào trong S(x) = πR²?):"
-        ]
       }
     },
     {
       "ws_id": "WS-03",
       "index": 3,
-      "sheet_label": "Phiếu 03/03 · Dạng 3",
-      "title": "DIỆN TÍCH & THỂ TÍCH (2 ĐỒ THỊ)",
+      "seed_code": 103,
+      "unit_scale_mm": 40.0,
+      "bl_meta": {
+        "poe_mode": 1,
+        "multi_curve": 1,
+        "region_type": 2,
+        "func_family": 7,
+        "pi_flag": 0,
+        "b_code": 0
+      },
       "math": {
         "exercise_type": "area_and_volume",
         "expr": "sqrt(x)",
-        "label_latex": "$y = \\sqrt{x}$",
-        "expr2": "x**2",
-        "label2_latex": "$y = x^2$",
-        "domain_text": "$x \\in [0, 1]$",
+        "expr_lower": "x**2",
+        "label_latex": "y = \\sqrt{x},\\ y = x^2,\\ x \\in [0, 1]",
         "domain": [0.0, 1.0],
-        "x_axis_range": [-0.25, 1.35],
+        "x_axis_range": [-0.3, 1.35],
         "y_axis_range": [-0.25, 1.25],
-        "unit_scale_mm": 36.0,
         "x_ticks": [0.25, 0.5, 1],
         "y_ticks": [0.5, 1],
-        "special_x_labels": {},
-        "area_formula_latex": "$S = \\int_{0}^{1} |\\sqrt{x} - x^2|\\,dx$",
-        "volume_formula_latex": "$V = \\pi \\int_{0}^{1} [(\\sqrt{x})^2 - (x^2)^2]\\,dx$",
-        "step_hint_latex": "$S = \\left[\\frac{2}{3}x\\sqrt{x} - \\frac{x^3}{3}\\right]_{0}^{1};\\; V = \\pi\\left[\\frac{x^2}{2} - \\frac{x^5}{5}\\right]_{0}^{1}$",
+        "landmarks": [[0.25, 0.5], [1.0, 1.0]],
+        "landmark_labels": ["A(0.25, 0.5)", "B(1, 1)"],
         "exact_area": 0.333333,
         "exact_volume": 0.942478
-      },
-      "poe_content": {
-        "predict_prompt": "Dự đoán cấu tạo khối tròn xoay (đặc hay lõi rỗng?) và nhận xét công thức V = π∫(√x - x²)² dx:",
-        "observe_checks": [
-          "Giai đoạn 1 (2D): kéo thanh trượt quan sát độ dài dải phẳng h(x) = √x - x² trên [0; 1].",
-          "Giai đoạn 2 (3D, x = 0,25): đối chiếu vành khăn (R = 0,5; r = 0,0625) với hình tròn bán kính R - r:"
-        ]
       }
     }
   ]

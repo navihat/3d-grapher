@@ -273,7 +273,7 @@ MonoBehaviour:
   RuntimeCollider: 0
   mTrackableName: ws-03
   mInitializedInEditor: 1
-  mDataSetPath: Vuforia/3D_Grapher.xml
+  mDataSetPath: Vuforia/3D_Grapher_final.xml
   mAspectRatio: 0.74976665
   mImageTargetType: 0
   mWidth: 0.18
@@ -314,7 +314,7 @@ MonoBehaviour:
   mObserverBehaviour: {fileID: 282604172}
   mHiddenRoot: {fileID: 0}
   mTargetName: ws-03
-  mDatasetName: Vuforia/3D_Grapher.xml
+  mDatasetName: Vuforia/3D_Grapher_final.xml
   mCastedBehaviour: {fileID: 282604172}
   mMeshFilter: {fileID: 0}
   mMeshRenderer: {fileID: 0}
@@ -351,6 +351,7 @@ MonoBehaviour:
   _startVisible: 0
   _autoEnableRigWhenOpened: 1
   _autoFollowTrackedMarker: 1
+  _showMiniDistanceHud: 0
   _hotspotCorner: 0
 --- !u!114 &321397450
 MonoBehaviour:
@@ -366,6 +367,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.ActiveTargetOriginRouter
   _explicitTargets: []
   _useAllActiveTargetsWhenEmpty: 1
+  _preferTargetClosestToCameraCenter: 1
+  _centerSwitchMargin: 0.08
+  _switchDwellSeconds: 0.25
+  _ignoreOffscreenExtendedTargets: 1
+  _viewportPadding: 0.12
 --- !u!4 &321397451
 Transform:
   m_ObjectHideFlags: 0
@@ -600,7 +606,7 @@ MonoBehaviour:
   RuntimeCollider: 0
   mTrackableName: ws-01
   mInitializedInEditor: 1
-  mDataSetPath: Vuforia/3D_Grapher.xml
+  mDataSetPath: Vuforia/3D_Grapher_final.xml
   mAspectRatio: 0.74976665
   mImageTargetType: 0
   mWidth: 0.18
@@ -641,7 +647,7 @@ MonoBehaviour:
   mObserverBehaviour: {fileID: 747586217}
   mHiddenRoot: {fileID: 0}
   mTargetName: ws-01
-  mDatasetName: Vuforia/3D_Grapher.xml
+  mDatasetName: Vuforia/3D_Grapher_final.xml
   mCastedBehaviour: {fileID: 747586217}
   mMeshFilter: {fileID: 0}
   mMeshRenderer: {fileID: 0}
@@ -799,7 +805,7 @@ MonoBehaviour:
   RuntimeCollider: 0
   mTrackableName: ws-02
   mInitializedInEditor: 1
-  mDataSetPath: Vuforia/3D_Grapher.xml
+  mDataSetPath: Vuforia/3D_Grapher_final.xml
   mAspectRatio: 0.74976665
   mImageTargetType: 0
   mWidth: 0.18
@@ -840,7 +846,7 @@ MonoBehaviour:
   mObserverBehaviour: {fileID: 1428203290}
   mHiddenRoot: {fileID: 0}
   mTargetName: ws-02
-  mDatasetName: Vuforia/3D_Grapher.xml
+  mDatasetName: Vuforia/3D_Grapher_final.xml
   mCastedBehaviour: {fileID: 1428203290}
   mMeshFilter: {fileID: 0}
   mMeshRenderer: {fileID: 0}
@@ -1204,6 +1210,29 @@ MonoBehaviour:
   _defaultB: 6.283185
   _defaultDiskCount: 12
   _autoAdvanceWhenTracked: 1
+  _useWorksheetPresets: 1
+  _worksheetPresets:
+  - TargetId: WS-01
+    DisplayLabel: "WS-01 \xB7 y = sin x"
+    UpperExpression: sin(x)
+    LowerExpression: 
+    DomainA: 0
+    DomainB: 6.2831855
+    PreferredStep3Mode: 0
+  - TargetId: WS-02
+    DisplayLabel: "WS-02 \xB7 y = 2x \u2212 x\xB2"
+    UpperExpression: 2*x - x^2
+    LowerExpression: 
+    DomainA: 0
+    DomainB: 2
+    PreferredStep3Mode: 2
+  - TargetId: WS-03
+    DisplayLabel: "WS-03 \xB7 y = \u221Ax, y = x\xB2"
+    UpperExpression: sqrt(x)
+    LowerExpression: x^2
+    DomainA: 0
+    DomainB: 1
+    PreferredStep3Mode: 1
 --- !u!114 &1971959933
 MonoBehaviour:
   m_ObjectHideFlags: 0
