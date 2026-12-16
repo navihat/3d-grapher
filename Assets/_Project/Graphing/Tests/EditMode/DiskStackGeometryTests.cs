@@ -92,5 +92,33 @@ namespace Grapher.Graphing.Tests
             }
             Assert.AreEqual(Mathf.PI * (outer * outer - inner * inner), area, 1e-3f);
         }
+
+        [Test]
+        public void Fill_SinOnZeroToTwoPi_UsesAbsoluteMidpointRadiusPastPi()
+        {
+            const int diskCount = 8;
+            const int segments = 12;
+            var a = 0f;
+            var b = 2f * Mathf.PI;
+            var width = (b - a) / diskCount;
+            var radii = new float[diskCount];
+            for (var i = 0; i < diskCount; i++)
+            {
+                radii[i] = Mathf.Sin(a + (i + 0.5f) * width);
+            }
+
+            var vertices = new Vector3[DiskStackGeometry.VertexCount(diskCount, segments)];
+            var triangles = new int[DiskStackGeometry.TriangleIndexCount(diskCount, segments)];
+            DiskStackGeometry.Fill(a, b, radii, diskCount, diskCount, segments, 2f * Mathf.PI, vertices, triangles);
+
+            var vertsPerDisk = (segments + 1) * 4;
+            for (var i = diskCount / 2; i < diskCount; i++)
+            {
+                var expectedRadius = Mathf.Abs(radii[i]);
+                var ringStart = i * vertsPerDisk + (segments + 1);
+                var actualRadius = new Vector2(vertices[ringStart].y, vertices[ringStart].z).magnitude;
+                Assert.AreEqual(expectedRadius, actualRadius, 1e-4f);
+            }
+        }
     }
 }
