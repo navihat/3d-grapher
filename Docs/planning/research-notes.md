@@ -2,7 +2,7 @@
 
 > **Đề tài 2615:** 3D Function Grapher on Paper  
 > **Người thực hiện:** Đào Khánh Duy (Tracking & Marker)  
-> **Cập nhật ngày:** 07/12/2026 (Đo kiểm Gate 1 trên 2 máy thật — Marker A1.5)
+> **Cập nhật ngày:** 15/12/2026 (Đo kiểm Gate 1 & chốt bộ marker A1.5-Universal v2 — 5/5 sao Vuforia)
 
 ---
 
@@ -119,3 +119,10 @@
 - **Thiết bị 2:** **Huawei P40 Pro** (`HarmonyOS 4.2.0`, kiểm tra ngày `07/12/2026`).
   - Cài đặt và chạy APK bình thường; nhận diện marker và dựng đồ thị từ NCalc ổn định trên máy thật.
 - **Kết luận (`S2-06`):** **Đạt** — APK có gọi NCalc chạy ổn định trên đủ **2 máy thật** (`Google Pixel 4 XL` và `Huawei P40 Pro`).
+
+### 4.5. Kiểm chứng đa phiếu & chốt bộ marker A1.5-Universal v2 (`S7-21`, `S7-23` — 14–15/12/2026)
+
+- **Xếp hạng Vuforia Target Manager (bộ marker hiện tại — DB `3D_Grapher_final`, PR #50):** Toàn bộ các target hiện tại (`ws-00`, `ws-01`, `ws-02`, `ws-03`) thuộc bộ **A1.5-Universal v2** đều đạt **5/5 sao** (nâng từ mức `4/5 sao` của bản A1.5 Gate 1 ngày 06/12 ở mục 4.1).
+- **Thử nghiệm đa phiếu trên máy thật:** Đặt cả 3 phiếu in (`WS-01`, `WS-02`, `WS-03`) gần nhau trên mặt bàn trước camera; Vuforia nhận diện chính xác từng marker theo đúng mã phiếu, không nhận nhầm giữa các phiếu (`markerMismatchCount = 0`).
+- **Sai số căn chỉnh sau hiệu chuẩn:** Đo kiểm lại trên máy thật với thước đo thực tế tích hợp trong `RuntimeCalibrationOverlay`, sai số rất nhỏ và nằm gọn trong ngưỡng Gate 1 (`<= 3 mm`).
+- **Quyết định (`S7-21`):** **Chốt sử dụng bộ marker A1.5-Universal v2 (`3D_Grapher_final`, toàn bộ 5/5 sao trên Vuforia)** cho giai đoạn thử nghiệm người dùng Sprint 7–8.

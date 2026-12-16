@@ -27,7 +27,7 @@
 | S7-03 | Chuẩn bị thiết bị và phiếu cho buổi thử | Đủ phiếu in WS-01..03 cho mỗi người cộng 2 bộ dự phòng; 2 điện thoại cài APK `v1.0-eval`, sạc đầy; checklist trước buổi thử trong `Docs/evaluation/` | T6 18/12 | | ⬜ |
 | S7-04 | Đo bổ sung tracking còn thiếu sau Gate 1: che tay khi ở trạng thái `ExtendedTracked`, WS-02, WS-03 trên Huawei P40 Pro | Bảng đo trong `research-notes.md` | T6 18/12 | | ⬜ |
 | S7-05 | Nháp chương báo cáo: marker, tracking, khớp hệ trục, kết quả đo | File nháp trên Drive, có hình và bảng đo | CN 20/12 | | ⬜ |
-| S7-21 | Giảm độ giống nhau giữa các target WS-01..03 (S6-02) | `cross_similarity_ok: true`; cả 3 target đạt 4–5 sao; đặt 3 phiếu cạnh nhau không nhận nhầm | T3 15/12 | #32 | ⬜ |
+| S7-21 | Giảm độ giống nhau giữa các target WS-01..03 (S6-02) | `cross_similarity_ok: true`; cả 3 target đạt 4–5 sao; đặt 3 phiếu cạnh nhau không nhận nhầm | T3 15/12 | #32 | ✅ PR #50 (cả 3 target đạt 5/5 sao) |
 | S7-22 | In phiếu chính thức WS-01..03 (S6-04), sau S7-21 | PDF trong `Worksheets/print/`; thước 5 cm trên phiếu đo đúng 5,0 cm | T4 16/12 | #34 | ⬜ |
 | S7-23 | Build APK cho thử nội bộ (S6-05) | APK chạy 3 phiếu trên Pixel 4 XL và Huawei P40 Pro | T4 16/12 | #35 | ⬜ |
 | S7-30 | Release `v1.0` (chuyển từ sprint 8) | Tag `v1.0`, GitHub Release kèm APK, PDF phiếu và cơ sở dữ liệu target | CN 20/12 | | ⬜ |

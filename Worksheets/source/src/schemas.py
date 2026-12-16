@@ -14,6 +14,10 @@ PT_PER_MM = 72.0 / MM_PER_INCH
 A4_WIDTH_MM = 210.0
 A4_HEIGHT_MM = 297.0
 
+# Stage center for Oxy graph in A1.5-Universal v2 (plot_x in [41, 139], plot_y in [28.5, 97.5])
+PLOT_STAGE_CX_MM = 90.0
+PLOT_STAGE_CY_MM = 63.0
+
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
@@ -70,14 +74,12 @@ def compute_plot_layout(
     cfg: "GlobalConfig | Dict[str, Any]",
     unit_scale_mm: Optional[float] = None,
 ) -> Dict[str, float]:
-    """Compute target-space mm origin (O) and plot bounding box in target mm."""
+    """Compute target-space mm origin (O) and plot bounding box centered on the v2 plot stage."""
     if isinstance(cfg, dict):
         w_mm = float(cfg["target_width_mm"])
-        h_mm = float(cfg["target_height_mm"])
         default_unit = float(cfg["unit_scale_mm"])
     else:
         w_mm = cfg.target_width_mm
-        h_mm = cfg.target_height_mm
         default_unit = cfg.unit_scale_mm
 
     unit = float(unit_scale_mm) if unit_scale_mm is not None else default_unit
@@ -85,9 +87,8 @@ def compute_plot_layout(
     x_min, x_max = x_axis_range
     y_min, y_max = y_axis_range
 
-    # Shift slightly right/down from geometric center to balance top-left WS-ID badge.
-    core_cx = (w_mm / 2.0) + 7.0
-    core_cy = (h_mm / 2.0) - 4.5
+    core_cx = w_mm / 2.0
+    core_cy = PLOT_STAGE_CY_MM
     x_origin_mm = core_cx - ((x_min + x_max) / 2.0) * unit
     y_origin_mm = core_cy - ((y_min + y_max) / 2.0) * unit
 
@@ -112,14 +113,14 @@ def _boxes_overlap(a: Tuple[float, float, float, float], b: Tuple[float, float, 
 class ColorPalette(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    background: str
-    corner_line: str
-    corner_poly: str
-    axis: str
-    curve: str
-    hatch: str
-    text: str
-    muted: str
+    background: str = "#FFFFFF"
+    corner_line: str = "#1A1A1A"
+    corner_poly: str = "#1A1A1A"
+    axis: str = "#1A1A1A"
+    curve: str = "#3D3D3D"
+    hatch: str = "#BFBFBF"
+    text: str = "#1A1A1A"
+    muted: str = "#3D3D3D"
 
     @field_validator("*")
     @classmethod
@@ -132,21 +133,21 @@ class ColorPalette(BaseModel):
 class GlobalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    target_width_mm: float = Field(gt=0)
-    target_height_mm: float = Field(gt=0)
-    dpi: int = Field(gt=0)
-    safety_margin_mm: float = Field(gt=0)
-    unit_scale_mm: float = Field(gt=0)
-    corner_style: str = Field(min_length=1)
-    corner_arm_mm: float = Field(gt=0)
-    main_stroke_mm: float = Field(gt=0)
-    inner_stroke_mm: float = Field(gt=0)
-    stroke_center_gap_mm: float = Field(gt=0)
-    step_depth_mm: float = Field(ge=0)
-    polygon_size_mm: float = Field(gt=0)
+    target_width_mm: float = Field(default=180.0, gt=0)
+    target_height_mm: float = Field(default=135.0, gt=0)
+    dpi: int = Field(default=300, gt=0)
+    safety_margin_mm: float = Field(default=15.0, gt=0)
+    unit_scale_mm: float = Field(default=10.0, gt=0)
+    corner_style: str = Field(default="A1.5-Universal-v2", min_length=1)
+    corner_arm_mm: float = Field(default=24.5, gt=0)
+    main_stroke_mm: float = Field(default=1.4, gt=0)
+    inner_stroke_mm: float = Field(default=0.75, gt=0)
+    stroke_center_gap_mm: float = Field(default=1.825, gt=0)
+    step_depth_mm: float = Field(default=1.2, ge=0)
+    polygon_size_mm: float = Field(default=2.85, gt=0)
     extra_long_arm_notch: bool = False
     show_region_h: bool = False
-    colors: ColorPalette
+    colors: ColorPalette = Field(default_factory=ColorPalette)
 
     @model_validator(mode="after")
     def _validate_geometry(self) -> "GlobalConfig":
@@ -161,27 +162,52 @@ class GlobalConfig(BaseModel):
         return self
 
 
+class BLMetaSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    poe_mode: int = Field(default=1, ge=0, le=1)
+    multi_curve: int = Field(default=0, ge=0, le=1)
+    region_type: int = Field(default=0, ge=0, le=3)
+    func_family: int = Field(default=0, ge=0, le=7)
+    pi_flag: int = Field(default=0, ge=0, le=1)
+    b_code: int = Field(default=0, ge=0, le=3)
+
+
 class MathSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercise_type: Literal["area", "volume", "area_and_volume"] = "volume"
     expr: str = Field(min_length=1)
-    label_latex: str = Field(min_length=1)
+    expr_lower: Optional[str] = None
     expr2: Optional[str] = None
+    label_latex: str = Field(min_length=1)
     label2_latex: Optional[str] = None
-    domain_text: str = Field(min_length=1)
+    domain_text: Optional[str] = None
     domain: Tuple[float, float]
     x_axis_range: Tuple[float, float]
     y_axis_range: Tuple[float, float]
     unit_scale_mm: Optional[float] = Field(default=None, gt=0)
-    x_ticks: List[float]
-    y_ticks: List[float]
+    x_ticks: Optional[List[float]] = None
+    y_ticks: Optional[List[float]] = None
     special_x_labels: Dict[str, str] = Field(default_factory=dict)
-    area_formula_latex: Optional[str] = None
-    volume_formula_latex: Optional[str] = None
-    step_hint_latex: str = Field(min_length=1)
+    landmarks: List[Tuple[float, float]] = Field(default_factory=list)
+    landmark_labels: List[str] = Field(default_factory=list)
     exact_area: Optional[float] = Field(default=None, gt=0)
     exact_volume: Optional[float] = Field(default=None, gt=0)
+
+    @property
+    def secondary_expr(self) -> Optional[str]:
+        return self.expr_lower if self.expr_lower is not None else self.expr2
+
+    @field_validator("landmark_labels")
+    @classmethod
+    def _validate_landmark_labels(cls, labels: List[str]) -> List[str]:
+        if len(labels) > 3:
+            raise ValueError("landmark_labels supports at most 3 lines.")
+        for lbl in labels:
+            if len(lbl) > 13:
+                raise ValueError(f"Landmark label {lbl!r} exceeds 13 characters.")
+        return labels
 
     @model_validator(mode="after")
     def _validate_math(self) -> "MathSpec":
@@ -207,7 +233,7 @@ class MathSpec(BaseModel):
         if a < 0.0 < b:
             sample_x = np.unique(np.concatenate([sample_x, np.array([0.0])]))
 
-        for curve_idx, expr_item in enumerate((self.expr, self.expr2), start=1):
+        for curve_idx, expr_item in enumerate((self.expr, self.secondary_expr), start=1):
             if expr_item is None:
                 continue
             y_vals = evaluate_expression(expr_item, sample_x, strict=True)
@@ -218,41 +244,33 @@ class MathSpec(BaseModel):
                     f"Curve #{curve_idx} values [{y_lo:.4f}, {y_hi:.4f}] exceed y_axis_range [{y_min}, {y_max}]."
                 )
 
-        if self.expr2 is not None and not self.label2_latex:
-            raise ValueError("label2_latex must be provided when expr2 is set.")
-
-        if self.exercise_type in ("area", "area_and_volume") and self.exact_area is None:
-            raise ValueError(f"exact_area is required for exercise_type={self.exercise_type!r}.")
-        if self.exercise_type in ("volume", "area_and_volume"):
-            if self.exact_volume is None:
-                raise ValueError(f"exact_volume is required for exercise_type={self.exercise_type!r}.")
-            if not self.volume_formula_latex:
-                raise ValueError(f"volume_formula_latex is required for exercise_type={self.exercise_type!r}.")
         return self
-
-
-class PoeContent(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    predict_prompt: str = Field(min_length=1)
-    observe_checks: List[str] = Field(min_length=1)
 
 
 class ExerciseConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ws_id: str = Field(min_length=1)
-    index: int = Field(ge=1)
-    sheet_label: str = Field(min_length=1)
-    title: str = Field(min_length=1)
+    index: int = Field(ge=1, le=99)
+    seed_code: int = Field(default=101, ge=0)
+    unit_scale_mm: Optional[float] = Field(default=None, gt=0)
+    bl_meta: Optional[BLMetaSpec] = None
+    sheet_label: Optional[str] = None
+    title: Optional[str] = None
     math: Optional[MathSpec] = None
-    poe_content: PoeContent
 
     @field_validator("math", mode="before")
     @classmethod
     def _empty_math_dict_to_none(cls, value: Any) -> Any:
         # Allow `"math": {}` in config for marker-only sheets without a graph.
         return None if value == {} else value
+
+    def resolve_unit_scale_mm(self, global_cfg: GlobalConfig) -> float:
+        if self.unit_scale_mm is not None:
+            return float(self.unit_scale_mm)
+        if self.math is not None and self.math.unit_scale_mm is not None:
+            return float(self.math.unit_scale_mm)
+        return float(global_cfg.unit_scale_mm)
 
 
 class PipelineConfig(BaseModel):
@@ -267,40 +285,40 @@ class PipelineConfig(BaseModel):
         seen_indices: set[int] = set()
         cfg = self.global_config
         margin = cfg.safety_margin_mm
-        arm_reach = cfg.corner_arm_mm + 2.0
-        corner_pad = 2.0
+        arm_reach = cfg.corner_arm_mm
 
         corner_zones = [
             (
                 margin,
-                cfg.target_height_mm - margin - arm_reach - corner_pad,
-                margin + arm_reach + corner_pad,
+                cfg.target_height_mm - margin - arm_reach,
+                margin + arm_reach,
                 cfg.target_height_mm - margin,
             ),
             (
-                cfg.target_width_mm - margin - arm_reach - corner_pad,
-                cfg.target_height_mm - margin - arm_reach - corner_pad,
+                cfg.target_width_mm - margin - arm_reach,
+                cfg.target_height_mm - margin - arm_reach,
                 cfg.target_width_mm - margin,
                 cfg.target_height_mm - margin,
             ),
             (
-                cfg.target_width_mm - margin - arm_reach - corner_pad,
+                cfg.target_width_mm - margin - arm_reach,
                 margin,
                 cfg.target_width_mm - margin,
-                margin + arm_reach + corner_pad,
+                margin + arm_reach,
             ),
             (
                 margin,
                 margin,
-                margin + arm_reach + corner_pad,
-                margin + arm_reach + corner_pad,
+                margin + arm_reach,
+                margin + arm_reach,
             ),
         ]
 
-        safe_inner_x0 = margin + 2.0
-        safe_inner_x1 = cfg.target_width_mm - margin - 2.0
-        safe_inner_y0 = margin + 2.0
-        safe_inner_y1 = cfg.target_height_mm - margin - 2.0
+        # Plot stage keeping clear of TL/TR header band, left/right widgets, and bottom ruler
+        safe_stage_x0 = 38.0
+        safe_stage_x1 = 142.0
+        safe_stage_y0 = 26.5
+        safe_stage_y1 = 99.0
 
         for ex in self.exercises:
             if ex.ws_id in seen_ids:
@@ -314,11 +332,12 @@ class PipelineConfig(BaseModel):
             if ex.math is None:
                 continue
 
+            unit_mm = ex.resolve_unit_scale_mm(cfg)
             layout = compute_plot_layout(
                 ex.math.x_axis_range,
                 ex.math.y_axis_range,
                 cfg,
-                unit_scale_mm=ex.math.unit_scale_mm,
+                unit_scale_mm=unit_mm,
             )
             plot_box = (
                 layout["plot_x0_mm"],
@@ -327,14 +346,14 @@ class PipelineConfig(BaseModel):
                 layout["plot_y1_mm"],
             )
             if (
-                plot_box[0] < safe_inner_x0
-                or plot_box[2] > safe_inner_x1
-                or plot_box[1] < safe_inner_y0
-                or plot_box[3] > safe_inner_y1
+                plot_box[0] < safe_stage_x0
+                or plot_box[2] > safe_stage_x1
+                or plot_box[1] < safe_stage_y0
+                or plot_box[3] > safe_stage_y1
             ):
                 raise ValueError(
                     f"{ex.ws_id}: plot box {plot_box} exceeds safe core "
-                    f"[{safe_inner_x0}, {safe_inner_y0}, {safe_inner_x1}, {safe_inner_y1}]."
+                    f"[{safe_stage_x0}, {safe_stage_y0}, {safe_stage_x1}, {safe_stage_y1}]."
                 )
 
             for idx, cz in enumerate(corner_zones):
