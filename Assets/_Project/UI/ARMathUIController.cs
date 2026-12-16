@@ -15,8 +15,180 @@ namespace Grapher.UI
         public const int DefaultDiskCount = 12;
         private const int QuestionCount = 3;
 
-        private static readonly int[] CorrectAnswerIndexes = { 1, 3, 0 };
-        private static readonly int[] AnswerOptionCounts = { 3, 4, 4 };
+        private static readonly int[] CorrectAnswerIndexes = { 0, 3, 0 };
+        private static readonly int[] AnswerOptionCounts = { 4, 4, 4 };
+
+        private sealed class LessonConfig
+        {
+            public string TargetId;
+            public string Expression;
+            public string LowerExpression;
+            public float A;
+            public float B;
+            public string[] QuestionTexts;
+            public string[] FormulaTexts;
+            public string[] FormulaCaptions;
+            public string[][] AnswerOptions;
+            public int[] CorrectIndexes;
+            public string ObserveGraphTitle;
+            public string ObserveGraphDomain;
+            public string ObserveGraphNote;
+            public string ObserveRegionsNote;
+            public string ResultFormula;
+            public string ExploreNote;
+        }
+
+        private static readonly LessonConfig[] Lessons =
+        {
+            new LessonConfig
+            {
+                TargetId = Ws01TargetId,
+                Expression = "sin(x)",
+                A = 0f,
+                B = 6.283185f,
+                QuestionTexts = new[]
+                {
+                    "Bạn học sinh tính ∫₀²π sin x dx = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?",
+                    "Gọi S₁ là diện tích phần miền nằm trên trục Ox. Diện tích S của cả miền bằng bao nhiêu?",
+                    "Trên [0, 2π], hai phần đồ thị đối xứng qua (π, 0) làm ∫₀²π sin x dx = 0, nhưng diện tích S ≠ 0 vì:"
+                },
+                FormulaTexts = new[] { "∫₀²π sin x dx = [−cos x]₀²π = 0", "y = sin x,  x ∈ [0, 2π]", "S = 2S₁" },
+                FormulaCaptions = new[]
+                {
+                    "y = sin x, trục hoành, x = 0, x = 2π",
+                    "S₁ là diện tích phần miền nằm trên trục Ox",
+                    "Tích phân có dấu có thể triệt tiêu, còn diện tích cộng độ lớn các miền"
+                },
+                AnswerOptions = new[]
+                {
+                    new[]
+                    {
+                        "Đúng, vì tích phân bằng 0.",
+                        "Sai, vì diện tích S > 0.",
+                        "Sai, vì diện tích S < 0.",
+                        "Chưa đủ điều kiện kết luận."
+                    },
+                    new[] { "0", "½S₁", "S₁", "2S₁" },
+                    new[]
+                    {
+                        "Diện tích luôn cộng giá trị dương.",
+                        "Phần dưới Ox không tính diện tích.",
+                        "Tích phân chỉ đúng trên [0, π].",
+                        "Hai phần có độ rộng khác nhau."
+                    }
+                },
+                CorrectIndexes = new[] { 0, 3, 0 },
+                ObserveGraphTitle = "y = sin x",
+                ObserveGraphDomain = "x ∈ [0, 2π]",
+                ObserveGraphNote = "Đồ thị cắt Ox tại x = π. Hai miền nằm hai phía của trục hoành.",
+                ObserveRegionsNote = "Tại x = π/2 và x = 3π/2, hai phần miền có độ lớn bằng nhau nhưng nằm khác phía trục Ox.",
+                ResultFormula = "V = π ∫₀²π sin²(x) dx = π²",
+                ExploreNote = "Chạm vào các chế độ Miền, Khối, Đĩa để quan sát mô hình AR."
+            },
+            new LessonConfig
+            {
+                TargetId = Ws02TargetId,
+                Expression = "2*x-x*x",
+                A = 0f,
+                B = 2f,
+                QuestionTexts = new[]
+                {
+                    "Khi quay miền dưới y = 2x-x² trên [0,2] quanh trục Ox, hình khối tròn xoay có đặc điểm nào?",
+                    "Tại vị trí x ∈ [0,2], bán kính R(x) hoặc diện tích mặt cắt S(x) của khối tròn xoay là:",
+                    "Lỗi phổ biến nhất khi tính thể tích khối tròn xoay này là gì?"
+                },
+                FormulaTexts = new[] { "y = 2x-x²", "R(x) = ?,  S(x) = ?", "S(x) = πR²" },
+                FormulaCaptions = new[]
+                {
+                    "x ∈ [0,2]",
+                    "Mặt cắt vuông góc với trục Ox",
+                    "Lưu ý công thức tính thể tích khối tròn xoay"
+                },
+                AnswerOptions = new[]
+                {
+                    new[]
+                    {
+                        "Hình nón.",
+                        "Hình trụ.",
+                        "Thắt ở giữa (đồng hồ cát).",
+                        "Phình ở giữa, nhọn hai đầu."
+                    },
+                    new[]
+                    {
+                        "R(x) = 2x, S(x) = π(2x)²",
+                        "R(x) = 2x-x², S(x) = π(2x-x²)²",
+                        "R(x) = x², S(x) = πx⁴",
+                        "R(x) = 2-x, S(x) = π(2-x)²"
+                    },
+                    new[]
+                    {
+                        "Quên bình phương bán kính trong công thức S(x)=πR².",
+                        "Tính tích phân từ 0 đến 1 thay vì 0 đến 2.",
+                        "Nhân thêm 2π thay vì π.",
+                        "Lấy đạo hàm của hàm số thay vì tích phân."
+                    }
+                },
+                CorrectIndexes = new[] { 3, 1, 0 },
+                ObserveGraphTitle = "y = 2x-x²",
+                ObserveGraphDomain = "x ∈ [0,2]",
+                ObserveGraphNote = "Đồ thị là parabol úp ngược trên [0,2], quay quanh trục Ox tạo khối tròn xoay.",
+                ObserveRegionsNote = "Mặt cắt tại x có bán kính R(x) = 2x-x², diện tích S(x) = π(2x-x²)².",
+                ResultFormula = "V = π ∫₀² (2x-x²)² dx = 16π/15",
+                ExploreNote = "Mỗi đĩa có bán kính R(x) = 2x-x² và diện tích S(x) = π(2x-x²)²."
+            },
+            new LessonConfig
+            {
+                TargetId = Ws03TargetId,
+                Expression = "sqrt(x)",
+                LowerExpression = "x^2",
+                A = 0f,
+                B = 1f,
+                QuestionTexts = new[]
+                {
+                    "Khi quay hình phẳng (H) giới hạn bởi y = √x và y = x² quanh trục Ox, khối tạo thành là:",
+                    "Công thức V = π ∫₀¹ (√x − x²)² dx của bạn học sinh cho kết quả như thế nào so với thể tích thật?",
+                    "Khi cắt khối tròn xoay này vuông góc với Ox tại x ∈ (0; 1), mặt cắt thu được có dạng:"
+                },
+                FormulaTexts = new[] { "y = √x  và  y = x²,  x ∈ [0, 1]", "V_sai = π ∫₀¹ (√x − x²)² dx", "S(x) = π(R² − r²)" },
+                FormulaCaptions = new[]
+                {
+                    "Miền phẳng (H) quay quanh trục Ox",
+                    "So sánh với thể tích thật",
+                    "Xác định dạng mặt cắt vuông góc Ox"
+                },
+                AnswerOptions = new[]
+                {
+                    new[]
+                    {
+                        "Khối đặc hoàn toàn.",
+                        "Khối có lõi rỗng dạng phễu.",
+                        "Hai khối nón tách rời.",
+                        "Khối trụ rỗng thành dày đều."
+                    },
+                    new[]
+                    {
+                        "Bằng thể tích thật.",
+                        "Lớn hơn thể tích thật.",
+                        "Nhỏ hơn thể tích thật.",
+                        "Luôn bằng 0."
+                    },
+                    new[]
+                    {
+                        "Hình tròn bán kính √x − x².",
+                        "Hình vành khăn (R = √x, r = x²).",
+                        "Hình vành khăn (R = x², r = √x).",
+                        "Hình chữ nhật rộng √x − x²."
+                    }
+                },
+                CorrectIndexes = new[] { 1, 2, 1 },
+                ObserveGraphTitle = "y = √x và y = x²",
+                ObserveGraphDomain = "x ∈ [0, 1]",
+                ObserveGraphNote = "Đường cong trên y = √x và đường cong dưới y = x² cắt nhau tại x = 0 và x = 1.",
+                ObserveRegionsNote = "Tại x = 0,25: bán kính ngoài R = 0,5, bán kính trong r = 0,0625; mặt cắt là hình vành khăn (không phải hình tròn bán kính R − r).",
+                ResultFormula = "S = 1/3  |  V = π ∫₀¹ (x − x⁴) dx = 3π/10",
+                ExploreNote = "Mặt cắt vành khăn tại x = 0,25: R = 0,5, r = 0,0625, S(x) = π(R² − r²)."
+            }
+        };
 
         private static readonly string[] FlowScreenNames =
         {
@@ -63,6 +235,8 @@ namespace Grapher.UI
         private const string DetailStatusIncorrectClass = "detail-result-status--incorrect";
         private const string FlowAxisSelectedClass = "axis-preview-card--selected";
         private const string Ws01TargetId = "WS-01";
+        private const string Ws02TargetId = "WS-02";
+        private const string Ws03TargetId = "WS-03";
         private const int FlowScanScreenIndex = 4;
         private const int FlowGraphScreenIndex = 5;
         private const int FlowRegionsScreenIndex = 6;
@@ -93,6 +267,7 @@ namespace Grapher.UI
         private bool _flowAxisConfirmed;
         private bool _wasTracked;
         private bool _hasStarted;
+        private LessonConfig _currentLesson;
         private string _selectedWorksheetId;
         private string _selectedExpression;
         private float _selectedA;
@@ -138,6 +313,16 @@ namespace Grapher.UI
         private VisualElement[] _flowScreens;
         private Button[] _flowNavigationButtons;
         private Action[] _flowNavigationCallbacks;
+        private Button[] _flowBackButtons;
+        private Action[] _flowBackCallbacks;
+        private Button[][] _predictionNavButtons;
+        private Action[][] _predictionNavCallbacks;
+        private VisualElement _ws01SinCanvas;
+        private VisualElement _ws02ParabolaCanvas;
+        private VisualElement _ws03TwoCurvesCanvas;
+        private VisualElement _regionsWs01Canvas;
+        private VisualElement _regionsWs02Canvas;
+        private VisualElement _regionsWs03Canvas;
         private Button _lesson1Button;
         private Button _lesson2Button;
         private Button _lesson3Button;
@@ -349,8 +534,8 @@ namespace Grapher.UI
             if (_btnRescan != null) _btnRescan.clicked -= HandleRescanClicked;
             if (_btnResetGraph != null) _btnResetGraph.clicked -= HandleResetGraphClicked;
             if (_lesson1Button != null) _lesson1Button.clicked -= HandleLesson1Selected;
-            if (_lesson2Button != null) _lesson2Button.clicked -= HandleUnsupportedLessonSelected;
-            if (_lesson3Button != null) _lesson3Button.clicked -= HandleUnsupportedLessonSelected;
+            if (_lesson2Button != null) _lesson2Button.clicked -= HandleLesson2Selected;
+            if (_lesson3Button != null) _lesson3Button.clicked -= HandleLesson3Selected;
             if (_flowAxisOxButton != null) _flowAxisOxButton.clicked -= HandleFlowAxisOxClicked;
             if (_exploreTabAreaButton != null) _exploreTabAreaButton.clicked -= HandleExploreAreaClicked;
             if (_exploreTabGraphButton != null) _exploreTabGraphButton.clicked -= HandleExploreGraphClicked;
@@ -369,6 +554,51 @@ namespace Grapher.UI
                     if (_flowNavigationButtons[i] != null && _flowNavigationCallbacks[i] != null)
                     {
                         _flowNavigationButtons[i].clicked -= _flowNavigationCallbacks[i];
+                    }
+                }
+            }
+
+            if (_ws01SinCanvas != null)
+            {
+                _ws01SinCanvas.generateVisualContent -= HandleWs01SinCanvasGenerateVisualContent;
+            }
+
+            if (_ws02ParabolaCanvas != null)
+            {
+                _ws02ParabolaCanvas.generateVisualContent -= HandleWs02ParabolaCanvasGenerateVisualContent;
+            }
+
+            if (_ws03TwoCurvesCanvas != null)
+            {
+                _ws03TwoCurvesCanvas.generateVisualContent -= HandleWs03TwoCurvesCanvasGenerateVisualContent;
+            }
+
+            if (_regionsWs01Canvas != null) _regionsWs01Canvas.generateVisualContent -= HandleWs01SinCanvasGenerateVisualContent;
+            if (_regionsWs02Canvas != null) _regionsWs02Canvas.generateVisualContent -= HandleWs02ParabolaCanvasGenerateVisualContent;
+            if (_regionsWs03Canvas != null) _regionsWs03Canvas.generateVisualContent -= HandleWs03TwoCurvesCanvasGenerateVisualContent;
+
+            if (_flowBackButtons != null && _flowBackCallbacks != null)
+            {
+                for (var i = 0; i < _flowBackButtons.Length; i++)
+                {
+                    if (_flowBackButtons[i] != null && _flowBackCallbacks[i] != null)
+                    {
+                        _flowBackButtons[i].clicked -= _flowBackCallbacks[i];
+                    }
+                }
+            }
+
+            if (_predictionNavButtons != null && _predictionNavCallbacks != null)
+            {
+                for (var s = 0; s < _predictionNavButtons.Length; s++)
+                {
+                    if (_predictionNavButtons[s] == null || _predictionNavCallbacks[s] == null) continue;
+                    for (var q = 0; q < _predictionNavButtons[s].Length; q++)
+                    {
+                        if (_predictionNavButtons[s][q] != null && _predictionNavCallbacks[s][q] != null)
+                        {
+                            _predictionNavButtons[s][q].clicked -= _predictionNavCallbacks[s][q];
+                        }
                     }
                 }
             }
@@ -724,9 +954,9 @@ namespace Grapher.UI
         {
             ButtonFeedbackRequested?.Invoke();
 
-            if (!HasSelectedWs01)
+            if (!HasSelectedLesson)
             {
-                ShowFeedback("Hãy chọn Bài 1 (WS-01) trước khi quét phiếu.");
+                ShowFeedback("Hãy chọn bài học trước khi quét phiếu.");
                 return;
             }
 
@@ -742,7 +972,7 @@ namespace Grapher.UI
             }
             else
             {
-                ShowFeedback("Chưa nhận diện WS-01. Hãy đưa đúng phiếu vào vùng camera.");
+                ShowFeedback($"Chưa nhận diện {_selectedWorksheetId}. Hãy đưa đúng phiếu vào vùng camera.");
             }
         }
 
@@ -764,7 +994,7 @@ namespace Grapher.UI
 
             if (!_hasScannedSelectedWorksheet)
             {
-                ShowFeedback("Hãy quét đúng marker WS-01 trước khi tiếp tục.");
+                ShowFeedback($"Hãy quét đúng marker {_selectedWorksheetId} trước khi tiếp tục.");
                 return;
             }
 
@@ -818,6 +1048,9 @@ namespace Grapher.UI
                 _flowNavigationCallbacks[i] = buttonName switch
                 {
                     "mock-start-lesson" => HandleStartLessonFlow,
+                    "mock-next-q1" => () => NavigateToPredictionQuestion(2),
+                    "mock-next-q2" => () => NavigateToPredictionQuestion(3),
+                    "mock-finish-prediction" => HandleFinishPrediction,
                     "mock-scan-continue" => HandleFlowScanContinue,
                     "mock-next-observe" => HandleFlowAxisContinue,
                     _ => () => ShowFlowScreen(destinationIndex)
@@ -825,13 +1058,93 @@ namespace Grapher.UI
                 _flowNavigationButtons[i].clicked += _flowNavigationCallbacks[i];
             }
 
+            var backBindings = new (string buttonName, int targetScreenIndex)[]
+            {
+                ("mock-back-predict-1", 0),
+                ("mock-back-predict-2", 1),
+                ("mock-back-predict-3", 2),
+                ("mock-back-scan", 3),
+                ("mock-back-graph", FlowScanScreenIndex),
+                ("mock-back-regions", FlowGraphScreenIndex),
+                ("mock-back-result", FlowRegionsScreenIndex),
+                ("mock-back-details-prev", FlowResultScreenIndex),
+                ("mock-back-explore", FlowDetailsScreenIndex),
+            };
+
+            _flowBackButtons = new Button[backBindings.Length];
+            _flowBackCallbacks = new Action[backBindings.Length];
+            for (var i = 0; i < backBindings.Length; i++)
+            {
+                var (buttonName, targetIndex) = backBindings[i];
+                Action callback = () =>
+                {
+                    ButtonFeedbackRequested?.Invoke();
+                    if (_currentFlowScreenIndex == FlowScanScreenIndex)
+                    {
+                        IsScanning = false;
+                    }
+                    ClearFeedback();
+                    ShowFlowScreen(targetIndex);
+                };
+
+                _flowBackButtons[i] = RequireFlowElement<Button>(buttonName);
+                _flowBackCallbacks[i] = callback;
+                _flowBackButtons[i].clicked += _flowBackCallbacks[i];
+            }
+
+            _predictionNavButtons = new Button[QuestionCount][];
+            _predictionNavCallbacks = new Action[QuestionCount][];
+            for (var s = 0; s < QuestionCount; s++)
+            {
+                _predictionNavButtons[s] = new Button[QuestionCount];
+                _predictionNavCallbacks[s] = new Action[QuestionCount];
+                for (var q = 0; q < QuestionCount; q++)
+                {
+                    var targetScreen = q + 1;
+                    var btn = _root.Q<Button>($"mock-p{s + 1}-q{q + 1}");
+                    if (btn == null) continue;
+                    Action cb = () => NavigateToPredictionQuestion(targetScreen);
+                    _predictionNavButtons[s][q] = btn;
+                    _predictionNavCallbacks[s][q] = cb;
+                    btn.clicked += cb;
+                }
+            }
+
+            _ws01SinCanvas = _root.Q<VisualElement>("ws01-sin-canvas");
+            if (_ws01SinCanvas != null)
+            {
+                _ws01SinCanvas.generateVisualContent += HandleWs01SinCanvasGenerateVisualContent;
+                _ws01SinCanvas.MarkDirtyRepaint();
+            }
+
+            _ws02ParabolaCanvas = _root.Q<VisualElement>("ws02-parabola-canvas");
+            if (_ws02ParabolaCanvas != null)
+            {
+                _ws02ParabolaCanvas.generateVisualContent += HandleWs02ParabolaCanvasGenerateVisualContent;
+                _ws02ParabolaCanvas.MarkDirtyRepaint();
+            }
+
+            _ws03TwoCurvesCanvas = _root.Q<VisualElement>("ws03-two-curves-canvas");
+            if (_ws03TwoCurvesCanvas != null)
+            {
+                _ws03TwoCurvesCanvas.generateVisualContent += HandleWs03TwoCurvesCanvasGenerateVisualContent;
+                _ws03TwoCurvesCanvas.MarkDirtyRepaint();
+            }
+
+            _regionsWs01Canvas = _root.Q<VisualElement>("regions-ws01-canvas");
+            if (_regionsWs01Canvas != null) { _regionsWs01Canvas.generateVisualContent += HandleWs01SinCanvasGenerateVisualContent; _regionsWs01Canvas.MarkDirtyRepaint(); }
+            _regionsWs02Canvas = _root.Q<VisualElement>("regions-ws02-canvas");
+            if (_regionsWs02Canvas != null) { _regionsWs02Canvas.generateVisualContent += HandleWs02ParabolaCanvasGenerateVisualContent; _regionsWs02Canvas.MarkDirtyRepaint(); }
+            _regionsWs03Canvas = _root.Q<VisualElement>("regions-ws03-canvas");
+            if (_regionsWs03Canvas != null) { _regionsWs03Canvas.generateVisualContent += HandleWs03TwoCurvesCanvasGenerateVisualContent; _regionsWs03Canvas.MarkDirtyRepaint(); }
+
             _lesson1Button = RequireFlowElement<Button>("mock-lesson-1");
             _lesson2Button = RequireFlowElement<Button>("mock-lesson-2");
             _lesson3Button = RequireFlowElement<Button>("mock-lesson-3");
             _flowScanStatus = RequireFlowElement<Label>("scan-status-text");
             _lesson1Button.clicked += HandleLesson1Selected;
-            _lesson2Button.clicked += HandleUnsupportedLessonSelected;
-            _lesson3Button.clicked += HandleUnsupportedLessonSelected;
+            _lesson2Button.clicked += HandleLesson2Selected;
+            _lesson3Button.clicked += HandleLesson3Selected;
             _flowAxisOxButton = RequireFlowElement<Button>("flow-axis-ox");
             _flowAxisOyButton = RequireFlowElement<Button>("flow-axis-oy");
             _flowNextObserveButton = RequireFlowElement<Button>("mock-next-observe");
@@ -897,12 +1210,22 @@ namespace Grapher.UI
                 throw new ArgumentOutOfRangeException(nameof(screenIndex));
             }
 
+            if (screenIndex == FlowScanScreenIndex
+                && _currentFlowScreenIndex >= 1
+                && _currentFlowScreenIndex <= QuestionCount
+                && !TryValidateAllPredictionsAnswered(out var missingMessage))
+            {
+                ShowFeedback(missingMessage);
+                return;
+            }
+
             for (var i = 0; i < _flowScreens.Length; i++)
             {
                 SetElementVisible(_flowScreens[i], i == screenIndex);
             }
 
             _currentFlowScreenIndex = screenIndex;
+            UpdatePredictionProgressNodes();
             if (screenIndex == 0)
             {
                 _graphRenderer?.Clear();
@@ -915,7 +1238,7 @@ namespace Grapher.UI
             if (screenIndex == FlowScanScreenIndex)
             {
                 IsScanning = false;
-                SetFlowScanStatus("Đưa phiếu WS-01 vào vùng camera rồi nhấn Bắt đầu quét.");
+                SetFlowScanStatus($"Đưa phiếu {(_selectedWorksheetId ?? Ws01TargetId)} vào vùng camera rồi nhấn Bắt đầu quét.");
             }
             else if (screenIndex == FlowResultScreenIndex)
             {
@@ -954,29 +1277,645 @@ namespace Grapher.UI
             }
         }
 
-        private void HandleLesson1Selected()
+        private void HandleLesson1Selected() => SelectLesson(0);
+        private void HandleLesson2Selected() => SelectLesson(1);
+        private void HandleLesson3Selected() => SelectLesson(2);
+
+        private void SelectLesson(int lessonIndex)
         {
             ButtonFeedbackRequested?.Invoke();
-            _selectedWorksheetId = Ws01TargetId;
-            _selectedExpression = _defaultExpression;
-            _selectedA = _defaultA;
-            _selectedB = _defaultB;
+            var lesson = Lessons[lessonIndex];
+            _currentLesson = lesson;
+            _selectedWorksheetId = lesson.TargetId;
+            _selectedExpression = lesson.Expression;
+            _selectedA = lesson.A;
+            _selectedB = lesson.B;
             _hasDrawnGraph = false;
             _hasScannedSelectedWorksheet = false;
             ResetFlowAxisSelection();
+            ApplyLessonContentToUI(lesson);
             ResetAnswerSelections();
             IsScanning = false;
-            _lesson1Button?.AddToClassList(LessonSelectedClass);
-            _lesson2Button?.RemoveFromClassList(LessonSelectedClass);
-            _lesson3Button?.RemoveFromClassList(LessonSelectedClass);
+            SetClass(_lesson1Button, LessonSelectedClass, lessonIndex == 0);
+            SetClass(_lesson2Button, LessonSelectedClass, lessonIndex == 1);
+            SetClass(_lesson3Button, LessonSelectedClass, lessonIndex == 2);
             _graphRenderer?.Clear();
             HideGraphLayers();
             ClearFeedback();
         }
 
+        private void NavigateToPredictionQuestion(int targetScreenIndex)
+        {
+            if (targetScreenIndex < 1 || targetScreenIndex > QuestionCount)
+            {
+                return;
+            }
+
+            if (_currentFlowScreenIndex == targetScreenIndex)
+            {
+                return;
+            }
+
+            if (_currentFlowScreenIndex >= 1 && _currentFlowScreenIndex <= QuestionCount)
+            {
+                var currentQuestionIndex = _currentFlowScreenIndex - 1;
+                if (_selectedAnswerIndexes[currentQuestionIndex] < 0)
+                {
+                    ShowFeedback("Vui lòng chọn đáp án cho câu hiện tại trước khi chuyển câu.");
+                    return;
+                }
+            }
+
+            ClearFeedback();
+            ShowFlowScreen(targetScreenIndex);
+        }
+
+        private void UpdatePredictionProgressNodes()
+        {
+            if (_predictionNavButtons == null)
+            {
+                return;
+            }
+
+            for (var s = 0; s < _predictionNavButtons.Length; s++)
+            {
+                if (_predictionNavButtons[s] == null) continue;
+                for (var q = 0; q < _predictionNavButtons[s].Length; q++)
+                {
+                    var btn = _predictionNavButtons[s][q];
+                    if (btn == null) continue;
+                    var isActive = _currentFlowScreenIndex == q + 1;
+                    var isAnswered = _selectedAnswerIndexes[q] >= 0;
+                    SetClass(btn, "progress-node-active", isActive);
+                    SetClass(btn, "progress-node-done", !isActive && isAnswered);
+                }
+            }
+        }
+
+        private bool TryValidateAllPredictionsAnswered(out string missingMessage)
+        {
+            var missing = new System.Collections.Generic.List<int>();
+            for (var i = 0; i < QuestionCount; i++)
+            {
+                if (_selectedAnswerIndexes[i] < 0)
+                {
+                    missing.Add(i + 1);
+                }
+            }
+
+            if (missing.Count == 0)
+            {
+                missingMessage = null;
+                return true;
+            }
+
+            var labels = new string[missing.Count];
+            for (var i = 0; i < missing.Count; i++)
+            {
+                labels[i] = $"Câu {missing[i]}";
+            }
+
+            missingMessage = $"Vui lòng chọn đáp án cho {string.Join(", ", labels)} trước khi sang bước quét phiếu.";
+            return false;
+        }
+
+        private void HandleFinishPrediction()
+        {
+            if (!TryValidateAllPredictionsAnswered(out var missingMessage))
+            {
+                ShowFeedback(missingMessage);
+                return;
+            }
+
+            ClearFeedback();
+            ShowFlowScreen(FlowScanScreenIndex);
+        }
+
+        private void HandleWs01SinCanvasGenerateVisualContent(MeshGenerationContext ctx)
+        {
+            var rect = ctx.visualElement.contentRect;
+            if (rect.width <= 1f || rect.height <= 1f)
+            {
+                return;
+            }
+
+            var painter = ctx.painter2D;
+            var xOrigin = rect.width * 0.11f;
+            var xEnd = rect.width * 0.90f;
+            var xAxisEnd = rect.width * 0.95f;
+            var yMid = rect.height * 0.50f;
+            var yAmp = rect.height * 0.27f;
+            var yTop = rect.height * 0.08f;
+            var yBottom = rect.height * 0.92f;
+            var plotWidth = xEnd - xOrigin;
+
+            // Lightly shaded positive [0, pi] and negative [pi, 2pi] regions
+            painter.fillColor = new Color(0.23f, 0.51f, 0.96f, 0.16f);
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yMid));
+            for (var s = 0; s <= 32; s++)
+            {
+                var t = 0.5f * s / 32f;
+                painter.LineTo(new Vector2(xOrigin + plotWidth * t, yMid - Mathf.Sin(t * Mathf.PI * 2f) * yAmp));
+            }
+            painter.LineTo(new Vector2(xOrigin + plotWidth * 0.5f, yMid));
+            painter.ClosePath();
+            painter.Fill();
+
+            painter.fillColor = new Color(0.49f, 0.36f, 0.92f, 0.16f);
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin + plotWidth * 0.5f, yMid));
+            for (var s = 0; s <= 32; s++)
+            {
+                var t = 0.5f + 0.5f * s / 32f;
+                painter.LineTo(new Vector2(xOrigin + plotWidth * t, yMid - Mathf.Sin(t * Mathf.PI * 2f) * yAmp));
+            }
+            painter.LineTo(new Vector2(xEnd, yMid));
+            painter.ClosePath();
+            painter.Fill();
+
+            // Dashed projection lines from extrema to axes
+            painter.strokeColor = new Color(0.62f, 0.65f, 0.72f, 1f);
+            painter.lineWidth = 1.5f;
+            var xPiHalf = xOrigin + plotWidth * 0.25f;
+            var xThreePiHalf = xOrigin + plotWidth * 0.75f;
+            var yOne = yMid - yAmp;
+            var yMinusOne = yMid + yAmp;
+            DrawDashedLine(painter, new Vector2(xOrigin, yOne), new Vector2(xPiHalf, yOne));
+            DrawDashedLine(painter, new Vector2(xPiHalf, yOne), new Vector2(xPiHalf, yMid));
+            DrawDashedLine(painter, new Vector2(xOrigin, yMinusOne), new Vector2(xThreePiHalf, yMinusOne));
+            DrawDashedLine(painter, new Vector2(xThreePiHalf, yMinusOne), new Vector2(xThreePiHalf, yMid));
+
+            // Black Ox and Oy axes with arrowheads
+            painter.strokeColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.fillColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.lineWidth = 2f;
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yBottom));
+            painter.LineTo(new Vector2(xOrigin, yTop));
+            painter.Stroke();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin * 0.75f, yMid));
+            painter.LineTo(new Vector2(xAxisEnd, yMid));
+            painter.Stroke();
+
+            // Arrowheads
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yTop - 4f));
+            painter.LineTo(new Vector2(xOrigin - 4f, yTop + 6f));
+            painter.LineTo(new Vector2(xOrigin + 4f, yTop + 6f));
+            painter.ClosePath();
+            painter.Fill();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xAxisEnd + 4f, yMid));
+            painter.LineTo(new Vector2(xAxisEnd - 6f, yMid - 4f));
+            painter.LineTo(new Vector2(xAxisEnd - 6f, yMid + 4f));
+            painter.ClosePath();
+            painter.Fill();
+
+            // Smooth y = sin(x) curve on [0, 2pi]
+            var curveColor = new Color(0f, 0f, 0.84f, 1f);
+            painter.strokeColor = curveColor;
+            painter.lineWidth = 3f;
+            painter.BeginPath();
+            const int segments = 64;
+            for (var s = 0; s <= segments; s++)
+            {
+                var t = (float)s / segments;
+                var px = xOrigin + plotWidth * t;
+                var py = yMid - Mathf.Sin(t * Mathf.PI * 2f) * yAmp;
+                if (s == 0) painter.MoveTo(new Vector2(px, py));
+                else painter.LineTo(new Vector2(px, py));
+            }
+            painter.Stroke();
+
+            // Special points: (0,0), (pi/2,1), (pi,0), (3pi/2,-1), (2pi,0)
+            painter.fillColor = curveColor;
+            float[] ts = { 0f, 0.25f, 0.5f, 0.75f, 1f };
+            for (var k = 0; k < ts.Length; k++)
+            {
+                var px = xOrigin + plotWidth * ts[k];
+                var py = yMid - Mathf.Sin(ts[k] * Mathf.PI * 2f) * yAmp;
+                painter.BeginPath();
+                painter.Arc(new Vector2(px, py), 4.5f, 0f, 360f);
+                painter.Fill();
+            }
+        }
+
+        private void HandleWs02ParabolaCanvasGenerateVisualContent(MeshGenerationContext ctx)
+        {
+            var rect = ctx.visualElement.contentRect;
+            if (rect.width <= 1f || rect.height <= 1f)
+            {
+                return;
+            }
+
+            var painter = ctx.painter2D;
+            var xOrigin = rect.width * 0.14f;
+            var xTwo = rect.width * 0.80f;
+            var xAxisEnd = rect.width * 0.94f;
+            var yZero = rect.height * 0.72f;
+            var yOne = rect.height * 0.30f;
+            var yTop = rect.height * 0.08f;
+            var yBottom = rect.height * 0.92f;
+            var unitX = (xTwo - xOrigin) * 0.5f;
+            var unitY = yZero - yOne;
+            var xOne = xOrigin + unitX;
+
+            // Lightly shaded region under y = 2x - x^2 on [0, 2]
+            painter.fillColor = new Color(0.23f, 0.51f, 0.96f, 0.16f);
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yZero));
+            for (var s = 0; s <= 48; s++)
+            {
+                var x = 2f * s / 48f;
+                var y = 2f * x - x * x;
+                painter.LineTo(new Vector2(xOrigin + x * unitX, yZero - y * unitY));
+            }
+            painter.LineTo(new Vector2(xTwo, yZero));
+            painter.ClosePath();
+            painter.Fill();
+
+            // Dashed projection lines from vertex (1, 1) to axes
+            painter.strokeColor = new Color(0.62f, 0.65f, 0.72f, 1f);
+            painter.lineWidth = 1.5f;
+            DrawDashedLine(painter, new Vector2(xOrigin, yOne), new Vector2(xOne, yOne));
+            DrawDashedLine(painter, new Vector2(xOne, yOne), new Vector2(xOne, yZero));
+
+            // Black Ox and Oy axes with arrowheads
+            painter.strokeColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.fillColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.lineWidth = 2f;
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yBottom));
+            painter.LineTo(new Vector2(xOrigin, yTop));
+            painter.Stroke();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin * 0.45f, yZero));
+            painter.LineTo(new Vector2(xAxisEnd, yZero));
+            painter.Stroke();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yTop - 4f));
+            painter.LineTo(new Vector2(xOrigin - 4f, yTop + 6f));
+            painter.LineTo(new Vector2(xOrigin + 4f, yTop + 6f));
+            painter.ClosePath();
+            painter.Fill();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xAxisEnd + 4f, yZero));
+            painter.LineTo(new Vector2(xAxisEnd - 6f, yZero - 4f));
+            painter.LineTo(new Vector2(xAxisEnd - 6f, yZero + 4f));
+            painter.ClosePath();
+            painter.Fill();
+
+            // Smooth parabola y = 2x - x^2 on [0, 2]
+            var curveColor = new Color(0f, 0f, 0.84f, 1f);
+            painter.strokeColor = curveColor;
+            painter.lineWidth = 3f;
+            painter.BeginPath();
+            const int segments = 48;
+            for (var s = 0; s <= segments; s++)
+            {
+                var x = 2f * s / segments;
+                var y = 2f * x - x * x;
+                var px = xOrigin + x * unitX;
+                var py = yZero - y * unitY;
+                if (s == 0) painter.MoveTo(new Vector2(px, py));
+                else painter.LineTo(new Vector2(px, py));
+            }
+            painter.Stroke();
+
+            // Special points: (0,0), (1,1), (2,0)
+            painter.fillColor = curveColor;
+            float[] xs = { 0f, 1f, 2f };
+            for (var k = 0; k < xs.Length; k++)
+            {
+                var x = xs[k];
+                var y = 2f * x - x * x;
+                var px = xOrigin + x * unitX;
+                var py = yZero - y * unitY;
+                painter.BeginPath();
+                painter.Arc(new Vector2(px, py), 4.5f, 0f, 360f);
+                painter.Fill();
+            }
+        }
+
+        private void HandleWs03TwoCurvesCanvasGenerateVisualContent(MeshGenerationContext ctx)
+        {
+            var rect = ctx.visualElement.contentRect;
+            if (rect.width <= 1f || rect.height <= 1f)
+            {
+                return;
+            }
+
+            var painter = ctx.painter2D;
+            var xOrigin = rect.width * 0.14f;
+            var xOne = rect.width * 0.56f;
+            var xAxisEnd = rect.width * 0.94f;
+            var yZero = rect.height * 0.75f;
+            var yOne = rect.height * 0.35f;
+            var yTop = rect.height * 0.08f;
+            var yBottom = rect.height * 0.92f;
+            var unitX = xOne - xOrigin;
+            var unitY = yZero - yOne;
+
+            // Lightly shaded region between y = sqrt(x) and y = x^2 on [0, 1]
+            painter.fillColor = new Color(0.23f, 0.51f, 0.96f, 0.16f);
+            painter.BeginPath();
+            const int fillSegments = 32;
+            for (var s = 0; s <= fillSegments; s++)
+            {
+                var x = (float)s / fillSegments;
+                var px = xOrigin + x * unitX;
+                var py = yZero - Mathf.Sqrt(x) * unitY;
+                if (s == 0) painter.MoveTo(new Vector2(px, py));
+                else painter.LineTo(new Vector2(px, py));
+            }
+            for (var s = fillSegments; s >= 0; s--)
+            {
+                var x = (float)s / fillSegments;
+                var px = xOrigin + x * unitX;
+                var py = yZero - (x * x) * unitY;
+                painter.LineTo(new Vector2(px, py));
+            }
+            painter.ClosePath();
+            painter.Fill();
+
+            // Dashed projection lines from (1, 1) to axes
+            painter.strokeColor = new Color(0.62f, 0.65f, 0.72f, 1f);
+            painter.lineWidth = 1.5f;
+            DrawDashedLine(painter, new Vector2(xOrigin, yOne), new Vector2(xOne, yOne));
+            DrawDashedLine(painter, new Vector2(xOne, yOne), new Vector2(xOne, yZero));
+
+            // Black Ox and Oy axes with arrowheads
+            painter.strokeColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.fillColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.lineWidth = 2f;
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yBottom));
+            painter.LineTo(new Vector2(xOrigin, yTop));
+            painter.Stroke();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin * 0.45f, yZero));
+            painter.LineTo(new Vector2(xAxisEnd, yZero));
+            painter.Stroke();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xOrigin, yTop - 4f));
+            painter.LineTo(new Vector2(xOrigin - 4f, yTop + 6f));
+            painter.LineTo(new Vector2(xOrigin + 4f, yTop + 6f));
+            painter.ClosePath();
+            painter.Fill();
+
+            painter.BeginPath();
+            painter.MoveTo(new Vector2(xAxisEnd + 4f, yZero));
+            painter.LineTo(new Vector2(xAxisEnd - 6f, yZero - 4f));
+            painter.LineTo(new Vector2(xAxisEnd - 6f, yZero + 4f));
+            painter.ClosePath();
+            painter.Fill();
+
+            // Blue curve y = x^2 on [0, 1.35]
+            painter.strokeColor = new Color(0f, 0f, 0.84f, 1f);
+            painter.lineWidth = 3f;
+            painter.BeginPath();
+            const int segments = 48;
+            for (var s = 0; s <= segments; s++)
+            {
+                var x = 1.35f * s / segments;
+                var px = xOrigin + x * unitX;
+                var py = yZero - (x * x) * unitY;
+                if (s == 0) painter.MoveTo(new Vector2(px, py));
+                else painter.LineTo(new Vector2(px, py));
+            }
+            painter.Stroke();
+
+            // Red curve y = sqrt(x) on [0, 1.45] (x >= 0 only)
+            painter.strokeColor = new Color(0.86f, 0.15f, 0.15f, 1f);
+            painter.lineWidth = 3f;
+            painter.BeginPath();
+            for (var s = 0; s <= segments; s++)
+            {
+                var x = 1.45f * s / segments;
+                var px = xOrigin + x * unitX;
+                var py = yZero - Mathf.Sqrt(x) * unitY;
+                if (s == 0) painter.MoveTo(new Vector2(px, py));
+                else painter.LineTo(new Vector2(px, py));
+            }
+            painter.Stroke();
+
+            // Intersection points (0, 0) and (1, 1)
+            painter.fillColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            painter.BeginPath();
+            painter.Arc(new Vector2(xOrigin, yZero), 4f, 0f, 360f);
+            painter.Fill();
+            painter.BeginPath();
+            painter.Arc(new Vector2(xOne, yOne), 4.5f, 0f, 360f);
+            painter.Fill();
+        }
+
+        private static void DrawDashedLine(Painter2D painter, Vector2 from, Vector2 to)
+        {
+            var delta = to - from;
+            var length = delta.magnitude;
+            if (length <= 0.1f) return;
+            var dir = delta / length;
+            const float dash = 5f;
+            const float gap = 4f;
+            for (var d = 0f; d < length; d += dash + gap)
+            {
+                var end = Mathf.Min(d + dash, length);
+                painter.BeginPath();
+                painter.MoveTo(from + dir * d);
+                painter.LineTo(from + dir * end);
+                painter.Stroke();
+            }
+        }
+
+        private void ApplyLessonContentToUI(LessonConfig lesson)
+        {
+            if (_flowScreens == null || lesson == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < QuestionCount; i++)
+            {
+                var predictScreen = _flowScreens[i + 1];
+                if (predictScreen == null) continue;
+
+                var headerTitle = predictScreen.Q<Label>(className: "mock-header-title");
+                if (headerTitle != null) headerTitle.text = $"{lesson.TargetId} · Dự đoán";
+
+                var questionLabel = predictScreen.Q<Label>(className: "question-text");
+                if (questionLabel != null) questionLabel.text = lesson.QuestionTexts[i];
+
+                var integralFormula = predictScreen.Q<VisualElement>("ws01-integral-formula");
+                var formulaText = predictScreen.Q<Label>(className: "formula-text");
+                if (integralFormula != null)
+                {
+                    var useIntegralLayout = i == 0 && string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
+                    SetClass(integralFormula, HiddenClass, !useIntegralLayout);
+                    if (formulaText != null)
+                    {
+                        SetClass(formulaText, HiddenClass, useIntegralLayout);
+                        formulaText.text = lesson.FormulaTexts[i];
+                    }
+                }
+                else if (formulaText != null)
+                {
+                    formulaText.text = lesson.FormulaTexts[i];
+                }
+
+                var formulaCaption = predictScreen.Q<Label>(className: "formula-caption");
+                if (formulaCaption != null) formulaCaption.text = lesson.FormulaCaptions[i];
+
+                var options = lesson.AnswerOptions[i];
+                for (var optIdx = 0; optIdx < _answerOptionButtons[i].Length; optIdx++)
+                {
+                    var btn = _answerOptionButtons[i][optIdx];
+                    if (btn == null) continue;
+                    var hasOption = optIdx < options.Length;
+                    SetClass(btn, HiddenClass, !hasOption);
+                    if (hasOption)
+                    {
+                        var textLabel = btn.Q<Label>(className: "answer-text");
+                        if (textLabel != null) textLabel.text = options[optIdx];
+                    }
+                }
+                var equationLabel = predictScreen.Q<Label>(className: "graph-equation");
+                if (equationLabel != null) equationLabel.text = lesson.ObserveGraphTitle;
+
+                if (i == 1)
+                {
+                    var isWs01 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
+                    var isWs02 = string.Equals(lesson.TargetId, Ws02TargetId, StringComparison.Ordinal);
+                    var isWs03 = string.Equals(lesson.TargetId, Ws03TargetId, StringComparison.Ordinal);
+                    var sinPlot = predictScreen.Q<VisualElement>("ws01-sin-plot");
+                    var parabolaPlot = predictScreen.Q<VisualElement>("ws02-parabola-plot");
+                    var twoCurvesPlot = predictScreen.Q<VisualElement>("ws03-two-curves-plot");
+                    var legacyMiniGraph = predictScreen.Q<VisualElement>(className: "mini-graph");
+                    SetClass(sinPlot, HiddenClass, !isWs01);
+                    SetClass(parabolaPlot, HiddenClass, !isWs02);
+                    SetClass(twoCurvesPlot, HiddenClass, !isWs03);
+                    SetClass(legacyMiniGraph, HiddenClass, isWs01 || isWs02 || isWs03);
+
+                    var graphCaption = predictScreen.Q<Label>(className: "graph-caption");
+                    if (graphCaption != null)
+                    {
+                        graphCaption.text = isWs01
+                            ? "Hai phần miền đối xứng qua điểm (π, 0)"
+                            : isWs02
+                                ? "Parabol y = 2x − x² trên đoạn [0, 2]"
+                                : "Miền giới hạn bởi y = √x và y = x² trên [0, 1]";
+                    }
+
+                    if (isWs01) _ws01SinCanvas?.MarkDirtyRepaint();
+                    else if (isWs02) _ws02ParabolaCanvas?.MarkDirtyRepaint();
+                    else if (isWs03) _ws03TwoCurvesCanvas?.MarkDirtyRepaint();
+                }
+
+                if (i == 2)
+                {
+                    var predictNote = predictScreen.Q<Label>(className: "note-copy");
+                    if (predictNote != null) predictNote.text = $"Sau khi hoàn tất dự đoán, hãy quét đúng phiếu {lesson.TargetId}.";
+                }
+            }
+
+            var scanScreen = _flowScreens[FlowScanScreenIndex];
+            if (scanScreen != null)
+            {
+                var scanCounter = scanScreen.Q<Label>(className: "header-counter");
+                if (scanCounter != null) scanCounter.text = lesson.TargetId;
+                var scanHint = scanScreen.Q<Label>(className: "scan-hint-label");
+                if (scanHint != null) scanHint.text = $"Căn chỉnh phiếu {lesson.TargetId} trong khung nhận diện";
+                SetFlowScanStatus($"Đưa phiếu {lesson.TargetId} vào vùng camera rồi nhấn Bắt đầu quét.");
+            }
+
+            var graphScreen = _flowScreens[FlowGraphScreenIndex];
+            if (graphScreen != null)
+            {
+                var graphCounter = graphScreen.Q<Label>(className: "header-counter");
+                if (graphCounter != null) graphCounter.text = lesson.TargetId;
+                var equationMain = graphScreen.Q<Label>(className: "equation-main");
+                if (equationMain != null) equationMain.text = lesson.ObserveGraphTitle;
+                var formulaTitle = graphScreen.Q<Label>(className: "graph-formula-title");
+                if (formulaTitle != null) formulaTitle.text = lesson.ObserveGraphTitle;
+                var domainLabel = graphScreen.Q<Label>(className: "graph-domain-text");
+                if (domainLabel != null) domainLabel.text = lesson.ObserveGraphDomain;
+                var noteLabel = graphScreen.Q<Label>(className: "note-copy");
+                if (noteLabel != null) noteLabel.text = lesson.ObserveGraphNote;
+            }
+
+            var regionsScreen = _flowScreens[FlowRegionsScreenIndex];
+            if (regionsScreen != null)
+            {
+                var isWs01 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
+                var isWs02 = string.Equals(lesson.TargetId, Ws02TargetId, StringComparison.Ordinal);
+                var isWs03 = string.Equals(lesson.TargetId, Ws03TargetId, StringComparison.Ordinal);
+                SetClass(regionsScreen.Q<VisualElement>("regions-ws01-plot"), HiddenClass, !isWs01);
+                SetClass(regionsScreen.Q<VisualElement>("regions-ws02-plot"), HiddenClass, !isWs02);
+                SetClass(regionsScreen.Q<VisualElement>("regions-ws03-plot"), HiddenClass, !isWs03);
+                if (isWs01) _regionsWs01Canvas?.MarkDirtyRepaint();
+                else if (isWs02) _regionsWs02Canvas?.MarkDirtyRepaint();
+                else if (isWs03) _regionsWs03Canvas?.MarkDirtyRepaint();
+
+                var arEq = regionsScreen.Q<Label>(className: "ar-graph-equation");
+                if (arEq != null) arEq.text = lesson.ObserveGraphTitle;
+                var regionsCaption = regionsScreen.Q<Label>(className: "graph-caption");
+                if (regionsCaption != null)
+                {
+                    regionsCaption.text = isWs01
+                        ? "Hai phần miền đối xứng qua điểm (π, 0)"
+                        : isWs02
+                            ? "Parabol y = 2x − x² trên đoạn [0, 2]"
+                            : "Miền giới hạn bởi y = √x và y = x² trên [0, 1]";
+                }
+            }
+
+            var resultScreen = _flowScreens[FlowResultScreenIndex];
+            if (resultScreen != null)
+            {
+                var headerTitle = resultScreen.Q<Label>(className: "mock-header-title");
+                if (headerTitle != null) headerTitle.text = $"{lesson.TargetId} · Kết quả";
+                var subheading = resultScreen.Q<Label>(className: "result-subheading");
+                if (subheading != null) subheading.text = $"Dự đoán {lesson.TargetId}";
+                var formulaLabel = resultScreen.Q<Label>(className: "result-formula-text");
+                if (formulaLabel != null) formulaLabel.text = lesson.ResultFormula;
+            }
+
+            var detailsScreen = _flowScreens[FlowDetailsScreenIndex];
+            if (detailsScreen != null)
+            {
+                var headerTitle = detailsScreen.Q<Label>(className: "mock-header-title");
+                if (headerTitle != null) headerTitle.text = $"{lesson.TargetId} · Chi tiết";
+                var expFormula = detailsScreen.Q<Label>(className: "explanation-formula");
+                if (expFormula != null) expFormula.text = lesson.ResultFormula;
+            }
+
+            var exploreScreen = _flowScreens[FlowExploreScreenIndex];
+            if (exploreScreen != null)
+            {
+                var exploreCounter = exploreScreen.Q<Label>(className: "header-counter");
+                if (exploreCounter != null) exploreCounter.text = lesson.TargetId;
+                var arEq = exploreScreen.Q<Label>(className: "ar-graph-equation");
+                if (arEq != null) arEq.text = lesson.ObserveGraphTitle;
+                var noteLabel = exploreScreen.Q<Label>(className: "note-copy");
+                if (noteLabel != null) noteLabel.text = lesson.ExploreNote;
+            }
+        }
+
         private void HandleUnsupportedLessonSelected()
         {
             ButtonFeedbackRequested?.Invoke();
+            _currentLesson = null;
             _selectedWorksheetId = null;
             _selectedExpression = null;
             _hasDrawnGraph = false;
@@ -987,14 +1926,14 @@ namespace Grapher.UI
             _lesson3Button?.RemoveFromClassList(LessonSelectedClass);
             _graphRenderer?.Clear();
             HideGraphLayers();
-            ShowFeedback("Hiện tại ứng dụng chỉ hỗ trợ Bài 1 (WS-01).");
+            ShowFeedback("Hiện tại ứng dụng chỉ hỗ trợ Bài 1 (WS-01) và Bài 2 (WS-02).");
         }
 
         private void HandleStartLessonFlow()
         {
-            if (!HasSelectedWs01)
+            if (!HasSelectedLesson)
             {
-                ShowFeedback("Hãy chọn Bài 1 (WS-01) trước khi bắt đầu.");
+                ShowFeedback("Hãy chọn Bài 1 (WS-01) hoặc Bài 2 (WS-02) trước khi bắt đầu.");
                 return;
             }
 
@@ -1004,21 +1943,21 @@ namespace Grapher.UI
 
         private void HandleFlowScanContinue()
         {
-            if (!HasSelectedWs01)
+            if (!HasSelectedLesson)
             {
-                ShowFeedback("Chưa chọn bài tập. Hãy quay lại và chọn Bài 1 (WS-01).");
+                ShowFeedback("Chưa chọn bài tập. Hãy quay lại và chọn bài tập.");
                 return;
             }
 
             IsScanning = true;
-            SetFlowScanStatus("Đang tìm marker WS-01...");
+            SetFlowScanStatus($"Đang tìm marker {_selectedWorksheetId}...");
             if (IsSelectedWorksheetTracked)
             {
                 CompleteSelectedWorksheetScan();
             }
             else
             {
-                ShowFeedback("Chưa nhận diện WS-01. Hãy đưa đúng phiếu vào vùng camera.");
+                ShowFeedback($"Chưa nhận diện {_selectedWorksheetId}. Hãy đưa đúng phiếu vào vùng camera.");
             }
         }
 
@@ -1026,7 +1965,7 @@ namespace Grapher.UI
         {
             if (!_hasScannedSelectedWorksheet)
             {
-                ShowFeedback("Hãy quét đúng marker WS-01 trước khi xem đồ thị.");
+                ShowFeedback($"Hãy quét đúng marker {_selectedWorksheetId} trước khi xem đồ thị.");
                 return;
             }
 
@@ -1117,7 +2056,7 @@ namespace Grapher.UI
         {
             if (!_hasScannedSelectedWorksheet)
             {
-                ShowFeedback("Hãy quét đúng marker WS-01 trước khi chọn trục quay.");
+                ShowFeedback($"Hãy quét đúng marker {_selectedWorksheetId} trước khi chọn trục quay.");
                 return;
             }
 
@@ -1137,11 +2076,10 @@ namespace Grapher.UI
             _flowNextObserveButton?.SetEnabled(false);
         }
 
-        private bool HasSelectedWs01 =>
-            string.Equals(_selectedWorksheetId, Ws01TargetId, StringComparison.OrdinalIgnoreCase);
+        private bool HasSelectedLesson => _currentLesson != null;
 
         private bool IsSelectedWorksheetTracked =>
-            HasSelectedWs01
+            HasSelectedLesson
             && _targetOrigin != null
             && _targetOrigin.IsTracked
             && string.Equals(_targetOrigin.TargetId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
@@ -1164,6 +2102,9 @@ namespace Grapher.UI
                     AnswerSelectedClass,
                     optionIndex == answerIndex);
             }
+
+            UpdatePredictionProgressNodes();
+            ClearFeedback();
         }
 
         private void ResetAnswerSelections()
@@ -1184,6 +2125,7 @@ namespace Grapher.UI
 
             UpdateAnswerSummary();
             UpdateAnswerDetails();
+            UpdatePredictionProgressNodes();
         }
 
         private void UpdateAnswerSummary()
@@ -1199,7 +2141,8 @@ namespace Grapher.UI
                 }
 
                 answeredCount++;
-                if (answerIndex == CorrectAnswerIndexes[questionIndex])
+                var correctIndexes = _currentLesson != null ? _currentLesson.CorrectIndexes : CorrectAnswerIndexes;
+                if (answerIndex == correctIndexes[questionIndex])
                 {
                     correctCount++;
                 }
@@ -1226,7 +2169,8 @@ namespace Grapher.UI
             for (var questionIndex = 0; questionIndex < QuestionCount; questionIndex++)
             {
                 var selectedAnswerIndex = _selectedAnswerIndexes[questionIndex];
-                var correctAnswerIndex = CorrectAnswerIndexes[questionIndex];
+                var correctIndexes = _currentLesson != null ? _currentLesson.CorrectIndexes : CorrectAnswerIndexes;
+                var correctAnswerIndex = correctIndexes[questionIndex];
                 var correctButton = _answerOptionButtons[questionIndex][correctAnswerIndex];
                 var correctLetter = correctButton.Q<Label>(className: "answer-letter").text;
                 var correctText = correctButton.Q<Label>(className: "answer-text").text;
@@ -1378,7 +2322,7 @@ namespace Grapher.UI
             _hasScannedSelectedWorksheet = true;
             IsScanning = false;
             ClearFeedback();
-            SetFlowScanStatus("Đã nhận diện marker WS-01.");
+            SetFlowScanStatus($"Đã nhận diện marker {_selectedWorksheetId}.");
             HideGraphLayers();
 
             if (_flowScreens != null && _currentFlowScreenIndex == FlowScanScreenIndex)
@@ -1393,30 +2337,32 @@ namespace Grapher.UI
 
         private bool DrawSelectedGraph()
         {
-            if (!HasSelectedWs01)
+            if (!HasSelectedLesson)
             {
-                ShowFeedback("Chưa chọn cấu hình đồ thị WS-01.");
+                ShowFeedback("Chưa chọn cấu hình đồ thị.");
                 return false;
             }
 
             if (_graphRenderer == null)
             {
-                Debug.LogError("Không thể vẽ đồ thị WS-01 vì chưa gán GraphRenderer.", this);
+                Debug.LogError($"Không thể vẽ đồ thị {_selectedWorksheetId} vì chưa gán GraphRenderer.", this);
                 ShowFeedback("Không thể vẽ đồ thị vì chưa gán GraphRenderer.");
                 return false;
             }
 
             if (_targetOrigin == null)
             {
-                ShowFeedback("Không tìm thấy nguồn gốc tọa độ của marker WS-01.");
+                ShowFeedback($"Không tìm thấy nguồn gốc tọa độ của marker {_selectedWorksheetId}.");
                 return false;
             }
 
-            var error = _graphRenderer.Draw(_selectedExpression, _selectedA, _selectedB, _targetOrigin.OriginTransform);
+            var error = string.IsNullOrEmpty(_currentLesson.LowerExpression)
+                ? _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.A, _currentLesson.B, _targetOrigin.OriginTransform)
+                : _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.LowerExpression, _currentLesson.A, _currentLesson.B, _targetOrigin.OriginTransform);
             if (!string.IsNullOrEmpty(error))
             {
                 ShowFeedback(error);
-                Debug.LogError($"Không thể vẽ đồ thị WS-01: {error}", this);
+                Debug.LogError($"Không thể vẽ đồ thị {_selectedWorksheetId}: {error}", this);
                 return false;
             }
 
@@ -1428,7 +2374,7 @@ namespace Grapher.UI
         {
             if (!_hasScannedSelectedWorksheet)
             {
-                ShowFeedback("Hãy quét đúng marker WS-01 trước khi hiển thị đồ thị.");
+                ShowFeedback($"Hãy quét đúng marker {_selectedWorksheetId} trước khi hiển thị đồ thị.");
                 return false;
             }
 

@@ -164,10 +164,14 @@
 }
 
 .feedback-banner {
+    position: absolute;
+    top: 112px;
+    left: 24px;
+    right: 24px;
+    align-self: center;
     background-color: var(--color-warning-bg);
     border-radius: var(--radius-btn);
-    padding: 18px 36px;
-    margin-bottom: 18px;
+    padding: 16px 24px;
     max-width: 960px;
 }
 
@@ -2069,4 +2073,177 @@
     color: #405168;
     font-size: 20px;
     white-space: normal;
+}
+
+.integral-formula-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.integral-op-group {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 6px;
+}
+
+.integral-symbol {
+    font-size: 46px;
+    -unity-font-style: bold;
+    color: #0F172A;
+    margin-right: 2px;
+}
+
+.integral-limits {
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-right: 6px;
+    height: 44px;
+}
+
+.integral-limit-top,
+.integral-limit-bottom {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: #1E40AF;
+    -unity-text-align: middle-left;
+}
+
+.integral-expr {
+    font-size: 32px;
+    -unity-font-style: bold;
+    color: #0F172A;
+    margin-right: 4px;
+}
+
+.ws01-sin-plot {
+    position: relative;
+    width: 100%;
+    height: 190px;
+    background-color: #FFFFFF;
+    border-radius: 12px;
+    margin-top: 6px;
+    margin-bottom: 6px;
+}
+
+.ws01-sin-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.sin-axis-label {
+    position: absolute;
+    font-size: 18px;
+    -unity-font-style: italic;
+    color: #0F172A;
+}
+
+.sin-axis-y { left: 8%; top: 4%; }
+.sin-axis-x { right: 3%; top: 53%; }
+
+.sin-tick-label {
+    position: absolute;
+    font-size: 16px;
+    color: #0F172A;
+    -unity-text-align: middle-center;
+}
+
+.sin-tick-y1 { left: 3%; top: 20%; }
+.sin-tick-y0 { left: 4%; top: 45%; }
+.sin-tick-ym1 { left: 1.5%; top: 71%; }
+
+.sin-tick-x0 { left: 12%; top: 54%; }
+.sin-tick-xpi2 { left: 28%; top: 54%; }
+.sin-tick-xpi { left: 49%; top: 54%; }
+.sin-tick-x3pi2 { left: 66%; top: 54%; }
+.sin-tick-x2pi { left: 86%; top: 54%; }
+
+.ws01-sin-legend {
+    position: absolute;
+    right: 4%;
+    top: 6%;
+    padding: 6px 10px;
+    background-color: #FFFFFF;
+    border-color: #0000D6;
+    border-width: 2px;
+    border-radius: 8px;
+    align-items: center;
+}
+
+.sin-legend-text {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: #0F172A;
+}
+
+.para-axis-y { left: 11%; top: 4%; }
+.para-axis-x { right: 3%; top: 73%; }
+.para-tick-y1 { left: 6%; top: 27%; }
+.para-tick-x0 { left: 11%; top: 74%; }
+.para-tick-x1 { left: 45%; top: 74%; }
+.para-tick-x2 { left: 77%; top: 74%; }
+.para-vertex-label { left: 42%; top: 17%; -unity-font-style: bold; }
+
+.ws03-axis-y { left: 11%; top: 4%; }
+.ws03-axis-x { right: 3%; top: 76%; }
+.ws03-tick-y1 { left: 6%; top: 32%; }
+.ws03-tick-x0 { left: 11%; top: 77%; }
+.ws03-tick-x1 { left: 56%; top: 77%; }
+.ws03-pt-11 { left: 60%; top: 36%; -unity-font-style: bold; }
+
+.ws03-legend-blue {
+    position: absolute;
+    right: 4%;
+    top: 6%;
+    padding: 4px 8px;
+    background-color: #FFFFFF;
+    border-color: #0000D6;
+    border-width: 2px;
+    border-radius: 8px;
+}
+
+.ws03-legend-red {
+    position: absolute;
+    right: 4%;
+    top: 28%;
+    padding: 4px 8px;
+    background-color: #FFFFFF;
+    border-color: #DC2626;
+    border-width: 2px;
+    border-radius: 8px;
+}
+
+.mock-back-button {
+    min-height: 52px;
+    min-width: 132px;
+    padding: 10px 18px;
+    margin-right: 12px;
+    font-size: 26px;
+    -unity-font-style: bold;
+    border-radius: 12px;
+    background-color: rgba(15, 23, 42, 0.14);
+    border-width: 1px;
+    border-color: rgba(15, 23, 42, 0.22);
+    color: #0F172A;
+    flex-shrink: 0;
+}
+
+.mock-header-overlay .mock-back-button {
+    background-color: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #FFFFFF;
+}
+
+Button.progress-node {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    margin: 0;
+    border-width: 0;
 }

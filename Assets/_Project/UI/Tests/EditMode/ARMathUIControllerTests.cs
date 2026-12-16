@@ -289,6 +289,285 @@ namespace Grapher.UI.Tests
         }
 
         [Test]
+        public void SelectLesson2_SetsWs02StateAndUpdatesPredictionContent()
+        {
+            Submit(_root.Q<Button>("mock-lesson-2"));
+
+            Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-02"));
+            var predict1 = _root.Q("screen-predict-1");
+            Assert.That(predict1.Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-02 · Dự đoán"));
+            Assert.That(predict1.Q<Label>(className: "question-text").text, Does.Contain("y = 2x-x²"));
+            Assert.That(predict1.Q<Label>(className: "formula-text").text, Is.EqualTo("y = 2x-x²"));
+            Assert.That(predict1.Q<Label>(className: "formula-caption").text, Is.EqualTo("x ∈ [0,2]"));
+            Assert.That(_root.Q<Button>("mock-q1-d").ClassListContains("hidden"), Is.False);
+        }
+
+        [Test]
+        public void SelectLesson2_WhenWs01Tracked_BlocksDraw_ThenWs02Tracked_DrawsGraph()
+        {
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-a"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(0));
+
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SelectLesson1_Answers1A_2D_3A_RecordsAllCorrect()
+        {
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text,
+                Is.EqualTo("Bạn học sinh tính ∫₀²π sin x dx = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?"));
+
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+
+            var resultScreen = _root.Q("screen-result");
+            Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("3/3"));
+        }
+
+        [Test]
+        public void FlowBackButtons_NavigateToPreviousScreen_PreserveSelections_AndStopScanning()
+        {
+            Assert.That(_root.Q("screen-lesson-select").Q<Button>(className: "mock-back-button"), Is.Null);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
+
+            Submit(_root.Q<Button>("mock-back-predict-2"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q<Button>("mock-q1-a").ClassListContains("answer-option--selected"), Is.True);
+            Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-01"));
+
+            Submit(_root.Q<Button>("mock-back-predict-1"));
+            Assert.That(_root.Q("screen-lesson-select").ClassListContains("hidden"), Is.False);
+
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-a"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-back-predict-3"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
+
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Assert.That(_root.Q("screen-scan-worksheet").ClassListContains("hidden"), Is.False);
+
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_controller.IsScanning, Is.True);
+            Submit(_root.Q<Button>("mock-back-scan"));
+            Assert.That(_root.Q("screen-predict-3").ClassListContains("hidden"), Is.False);
+            Assert.That(_controller.IsScanning, Is.False);
+        }
+
+        [Test]
+        public void SelectLesson3_SetsWs03State_AndRecordsAnswers1B_2C_3B()
+        {
+            Submit(_root.Q<Button>("mock-lesson-3"));
+
+            Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-03"));
+            var predict1 = _root.Q("screen-predict-1");
+            Assert.That(predict1.Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-03 · Dự đoán"));
+            Assert.That(predict1.Q<Label>(className: "question-text").text, Does.Contain("y = √x và y = x²"));
+
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-c"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-b"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+
+            var resultScreen = _root.Q("screen-result");
+            Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("3/3"));
+        }
+
+        [Test]
+        public void SelectLesson3_WhenWrongMarkerTracked_BlocksDraw_ThenWs03Tracked_DrawsGraph()
+        {
+            Submit(_root.Q<Button>("mock-lesson-3"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-a"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(0));
+
+            _targetOrigin.TargetId = "WS-03";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AllLessons_PreserveMathSymbolsInUI()
+        {
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(_root.Q("ws01-integral-formula").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("ws01-sin-plot").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("ws02-parabola-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws03-two-curves-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text, Does.Contain("∫₀²π"));
+            Assert.That(_root.Q("screen-predict-2").Q<Label>(className: "question-text").text, Does.Contain("S₁"));
+            Assert.That(_root.Q("screen-predict-3").Q<Label>(className: "question-text").text, Does.Contain("≠"));
+
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            Assert.That(_root.Q("ws01-integral-formula").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws01-sin-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws02-parabola-plot").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("ws03-two-curves-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text, Does.Contain("x²"));
+            Assert.That(_root.Q("screen-result").Q<Label>(className: "result-formula-text").text, Does.Contain("16π/15"));
+
+            Submit(_root.Q<Button>("mock-lesson-3"));
+            Assert.That(_root.Q("ws01-integral-formula").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws01-sin-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws02-parabola-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws03-two-curves-plot").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("screen-predict-2").Q<Label>(className: "graph-caption").text, Does.Not.Contain("π"));
+            Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text, Does.Contain("√x"));
+            Assert.That(_root.Q("screen-predict-3").Q<Label>(className: "question-text").text, Does.Contain("∈"));
+            Assert.That(_root.Q("screen-result").Q<Label>(className: "result-formula-text").text, Does.Contain("3π/10"));
+        }
+
+        [Test]
+        public void Lessons2And3_UpdateScanAndAllScreensWithoutWs01Leftovers()
+        {
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            var scanScreen = _root.Q("screen-scan-worksheet");
+            Assert.That(scanScreen.Q<Label>(className: "header-counter").text, Is.EqualTo("WS-02"));
+            Assert.That(scanScreen.Q<Label>(className: "scan-hint-label").text, Does.Contain("WS-02"));
+            Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("WS-02"));
+            Assert.That(_root.Q("screen-observe-graph").Q<Label>(className: "equation-main").text, Is.EqualTo("y = 2x-x²"));
+            Assert.That(_root.Q("screen-result").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-02 · Kết quả"));
+            Assert.That(_root.Q("screen-answer-details").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-02 · Chi tiết"));
+            Assert.That(_root.Q("screen-ar-explore").Q<Label>(className: "header-counter").text, Is.EqualTo("WS-02"));
+
+            Submit(_root.Q<Button>("mock-lesson-3"));
+            Assert.That(scanScreen.Q<Label>(className: "header-counter").text, Is.EqualTo("WS-03"));
+            Assert.That(scanScreen.Q<Label>(className: "scan-hint-label").text, Does.Contain("WS-03"));
+            Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("WS-03"));
+            Assert.That(_root.Q("screen-observe-graph").Q<Label>(className: "equation-main").text, Is.EqualTo("y = √x và y = x²"));
+            Assert.That(_root.Q("screen-result").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-03 · Kết quả"));
+            Assert.That(_root.Q("screen-answer-details").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-03 · Chi tiết"));
+            Assert.That(_root.Q("screen-ar-explore").Q<Label>(className: "header-counter").text, Is.EqualTo("WS-03"));
+        }
+
+        [Test]
+        public void ObserveRegions_ShowsLessonSpecificPlot_AndNoDragPointBox()
+        {
+            var regions = _root.Q("screen-observe-regions");
+            var predict2 = _root.Q("screen-predict-2");
+            Assert.That(regions.Q(className: "compare-card"), Is.Null);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(regions.Q("regions-ws01-plot").ClassListContains("hidden"), Is.False);
+            Assert.That(regions.Q("regions-ws02-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(regions.Q("regions-ws03-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(regions.Q<Label>(className: "graph-caption").text, Is.EqualTo(predict2.Q<Label>(className: "graph-caption").text));
+
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            Assert.That(regions.Q("regions-ws01-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(regions.Q("regions-ws02-plot").ClassListContains("hidden"), Is.False);
+            Assert.That(regions.Q("regions-ws03-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(regions.Q<Label>(className: "graph-caption").text, Is.EqualTo(predict2.Q<Label>(className: "graph-caption").text));
+
+            Submit(_root.Q<Button>("mock-lesson-3"));
+            Assert.That(regions.Q("regions-ws01-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(regions.Q("regions-ws02-plot").ClassListContains("hidden"), Is.True);
+            Assert.That(regions.Q("regions-ws03-plot").ClassListContains("hidden"), Is.False);
+            Assert.That(regions.Q<Label>(className: "graph-caption").text, Is.EqualTo(predict2.Q<Label>(className: "graph-caption").text));
+        }
+
+        [TestCase("mock-lesson-1")]
+        [TestCase("mock-lesson-2")]
+        [TestCase("mock-lesson-3")]
+        public void PredictionFlow_RequiresCurrentAnswerToSwitch_AndAllThreeBeforeScan(string lessonButtonName)
+        {
+            Submit(_root.Q<Button>(lessonButtonName));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+
+            // Unanswered Q1 -> blocked on next and on 1/2/3 buttons, feedback banner is actually visible (no hidden ancestor)
+            var feedbackBanner = _root.Q("feedback-banner");
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+            Assert.That(feedbackBanner.ClassListContains("hidden"), Is.False);
+            for (var parent = feedbackBanner.parent; parent != null; parent = parent.parent)
+            {
+                Assert.That(parent.ClassListContains("hidden"), Is.False, $"Ancestor {parent.name} must not hide feedback-banner");
+            }
+            Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("chọn đáp án cho câu hiện tại"));
+
+            Submit(_root.Q<Button>("mock-p1-q2"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+            Assert.That(feedbackBanner.ClassListContains("hidden"), Is.False);
+
+            // Answer Q1 -> feedback clears and can navigate to Q2 via button 2
+            Submit(_root.Q<Button>("mock-q1-d"));
+            Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+            Submit(_root.Q<Button>("mock-p1-q2"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
+
+            // Unanswered Q2 -> blocked on next and on button 3
+            Submit(_root.Q<Button>("mock-p2-q3"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("chọn đáp án cho câu hiện tại"));
+
+            // Answer Q2 -> navigate to Q3
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Assert.That(_root.Q("screen-predict-3").ClassListContains("hidden"), Is.False);
+
+            // Unanswered Q3 -> blocked on finish
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Assert.That(_root.Q("screen-scan-worksheet").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("Câu 3"));
+
+            // Answer Q3 -> jump back to Q1 via button 1, verify answer preserved, jump to Q3 and finish
+            Submit(_root.Q<Button>("mock-q3-d"));
+            Submit(_root.Q<Button>("mock-p3-q1"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q<Button>("mock-q1-d").ClassListContains("answer-option--selected"), Is.True);
+
+            Submit(_root.Q<Button>("mock-p1-q3"));
+            Assert.That(_root.Q("screen-predict-3").ClassListContains("hidden"), Is.False);
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Assert.That(_root.Q("screen-scan-worksheet").ClassListContains("hidden"), Is.False);
+        }
+
+        [Test]
         public void Step3_TabsStepperAndSlider_UpdateLayersAndDiskCount()
         {
             SelectAndScanWorksheet();
