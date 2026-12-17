@@ -15,7 +15,7 @@ namespace Grapher.UI
         public const int DefaultDiskCount = 12;
         private const int QuestionCount = 3;
 
-        private static readonly int[] CorrectAnswerIndexes = { 0, 3, 0 };
+        private static readonly int[] CorrectAnswerIndexes = { 1, 3, 0 };
         private static readonly int[] AnswerOptionCounts = { 4, 4, 4 };
 
         private sealed class LessonConfig
@@ -77,7 +77,7 @@ namespace Grapher.UI
                         "Hai phần có độ rộng khác nhau."
                     }
                 },
-                CorrectIndexes = new[] { 0, 3, 0 },
+                CorrectIndexes = new[] { 1, 3, 0 },
                 ObserveGraphTitle = "y = sin x",
                 ObserveGraphDomain = "x ∈ [0, 2π]",
                 ObserveGraphNote = "Đồ thị cắt Ox tại x = π. Hai miền nằm hai phía của trục hoành.",
@@ -243,6 +243,15 @@ namespace Grapher.UI
         private const int FlowResultScreenIndex = 7;
         private const int FlowDetailsScreenIndex = 8;
         private const int FlowExploreScreenIndex = 9;
+        private const float DragRotationSensitivity = 0.35f;
+        private const float MaxArDragYawDegrees = 180f;
+        private const float MaxArDragPitchDegrees = 65f;
+        private const float MinArZoomScale = 0.5f;
+        private const float MaxArZoomScale = 2.5f;
+        private const float MinPinchDistancePixels = 10f;
+        private const float WheelZoomSensitivity = 0.08f;
+        private const float MaxCanvasDragDegrees = 35f;
+        private const float DragReturnDurationSeconds = 0.32f;
 
         [Header("UI Toolkit")]
         [SerializeField] private UIDocument _uiDocument;
@@ -350,6 +359,57 @@ namespace Grapher.UI
 
         private EventCallback<ChangeEvent<int>> _sliderChangedCallback;
 
+        private Transform _rotatableGraphTransform;
+        private Quaternion _graphBaseLocalRotation = Quaternion.identity;
+        private bool _hasGraphBasePose;
+        private bool _isArDragging;
+        private bool _isArReturning;
+        private int _activeArPointerId = -1;
+        private VisualElement _activeArDragSurface;
+        private Vector2 _arDragStartPointerPosition;
+        private float _arDragStartYaw;
+        private float _arDragStartPitch;
+        private float _dragYawDegrees;
+        private float _dragPitchDegrees;
+        private float _arReturnElapsed;
+        private float _arReturnStartYaw;
+        private float _arReturnStartPitch;
+        private VisualElement _regionsArDragSurface;
+        private VisualElement _exploreArDragSurface;
+        private EventCallback<PointerDownEvent> _arPointerDownCallback;
+        private EventCallback<PointerMoveEvent> _arPointerMoveCallback;
+        private EventCallback<PointerUpEvent> _arPointerUpCallback;
+        private EventCallback<PointerCancelEvent> _arPointerCancelCallback;
+        private EventCallback<PointerCaptureOutEvent> _arPointerCaptureOutCallback;
+        private EventCallback<WheelEvent> _arWheelCallback;
+        private Vector3 _graphBaseLocalScale = Vector3.one;
+        private bool _hasGraphBaseScale;
+        private float _arZoomScale = 1f;
+        private bool _isArPinching;
+        private Vector2 _arPointerPosition;
+        private int _secondaryArPointerId = -1;
+        private Vector2 _secondaryArPointerPosition;
+        private float _pinchStartDistance;
+        private float _pinchStartZoomScale = 1f;
+
+        private VisualElement[] _regionsPlotTargets;
+        private VisualElement[] _regionsPlotCanvases;
+        private bool _isCanvasDragging;
+        private bool _isCanvasReturning;
+        private int _activeCanvasPointerId = -1;
+        private VisualElement _activeCanvasPlot;
+        private VisualElement _activeCanvasElement;
+        private float _canvasDragStartX;
+        private float _canvasDragStartDegrees;
+        private float _canvasDragDegrees;
+        private float _canvasReturnElapsed;
+        private float _canvasReturnStartDegrees;
+        private EventCallback<PointerDownEvent> _canvasPointerDownCallback;
+        private EventCallback<PointerMoveEvent> _canvasPointerMoveCallback;
+        private EventCallback<PointerUpEvent> _canvasPointerUpCallback;
+        private EventCallback<PointerCancelEvent> _canvasPointerCancelCallback;
+        private EventCallback<PointerCaptureOutEvent> _canvasPointerCaptureOutCallback;
+
         public VisualElement Root => _root;
         public ARMathUIStep CurrentStep { get; private set; } = ARMathUIStep.ScanWorksheet;
         public RotationAxisOption SelectedAxis { get; private set; } = RotationAxisOption.Ox;
@@ -358,6 +418,15 @@ namespace Grapher.UI
         public bool IsScanning { get; private set; }
         public bool IsMenuOpen { get; private set; }
         public string SelectedWorksheetId => _selectedWorksheetId;
+        public bool IsDraggingArModel => _isArDragging;
+        public bool IsReturningArModel => _isArReturning;
+        public float DragYawDegrees => _dragYawDegrees;
+        public float DragPitchDegrees => _dragPitchDegrees;
+        public bool IsPinchingArModel => _isArPinching;
+        public float ArZoomScale => _arZoomScale;
+        public bool IsDraggingRegionsCanvas => _isCanvasDragging;
+        public bool IsReturningRegionsCanvas => _isCanvasReturning;
+        public float RegionsCanvasRotationDegrees => _canvasDragDegrees;
 
         public event Action<ARMathUIStep> StepChanged;
         public event Action<RotationAxisOption> AxisSelected;
@@ -384,6 +453,7 @@ namespace Grapher.UI
                 _graphRenderer = renderer;
             }
 
+            CacheRotatableGraphTransform();
             DiskCount = Mathf.Clamp(_defaultDiskCount, MinDiskCount, MaxDiskCount);
         }
 
@@ -416,6 +486,15 @@ namespace Grapher.UI
 
         private void Update()
         {
+            StepDragReturn(Time.deltaTime);
+            SyncTrackingState();
+        }
+
+        /// <summary>
+        /// Đồng bộ trạng thái tracking từ ITargetOrigin (gọi tự động mỗi frame và có thể gọi trong EditMode test).
+        /// </summary>
+        public void SyncTrackingState()
+        {
             if (_targetOrigin == null)
             {
                 return;
@@ -434,8 +513,11 @@ namespace Grapher.UI
         /// </summary>
         public void SetDependencies(ITargetOrigin targetOrigin, IGraphRenderer graphRenderer)
         {
+            ResetAllDragRotationsImmediate();
+            ResetArZoomImmediate();
             _targetOrigin = targetOrigin;
             _graphRenderer = graphRenderer;
+            CacheRotatableGraphTransform();
             _wasTracked = IsSelectedWorksheetTracked;
         }
 
@@ -515,6 +597,10 @@ namespace Grapher.UI
         /// </summary>
         public void Unbind()
         {
+            ResetAllDragRotationsImmediate();
+            ResetArZoomImmediate();
+            UnregisterDragPointerCallbacks();
+
             if (_root == null)
             {
                 return;
@@ -1138,6 +1224,8 @@ namespace Grapher.UI
             _regionsWs03Canvas = _root.Q<VisualElement>("regions-ws03-canvas");
             if (_regionsWs03Canvas != null) { _regionsWs03Canvas.generateVisualContent += HandleWs03TwoCurvesCanvasGenerateVisualContent; _regionsWs03Canvas.MarkDirtyRepaint(); }
 
+            RegisterDragPointerCallbacks();
+
             _lesson1Button = RequireFlowElement<Button>("mock-lesson-1");
             _lesson2Button = RequireFlowElement<Button>("mock-lesson-2");
             _lesson3Button = RequireFlowElement<Button>("mock-lesson-3");
@@ -1219,6 +1307,12 @@ namespace Grapher.UI
                 return;
             }
 
+            if (screenIndex != _currentFlowScreenIndex)
+            {
+                ResetAllDragRotationsImmediate();
+                ResetArZoomImmediate();
+            }
+
             for (var i = 0; i < _flowScreens.Length; i++)
             {
                 SetElementVisible(_flowScreens[i], i == screenIndex);
@@ -1284,6 +1378,8 @@ namespace Grapher.UI
         private void SelectLesson(int lessonIndex)
         {
             ButtonFeedbackRequested?.Invoke();
+            ResetAllDragRotationsImmediate();
+            ResetArZoomImmediate();
             var lesson = Lessons[lessonIndex];
             _currentLesson = lesson;
             _selectedWorksheetId = lesson.TargetId;
@@ -1806,6 +1902,7 @@ namespace Grapher.UI
                     SetClass(parabolaPlot, HiddenClass, !isWs02);
                     SetClass(twoCurvesPlot, HiddenClass, !isWs03);
                     SetClass(legacyMiniGraph, HiddenClass, isWs01 || isWs02 || isWs03);
+                    SetClass(predictScreen.Q<VisualElement>("ws03-q2-integral-card"), HiddenClass, !isWs03);
 
                     var graphCaption = predictScreen.Q<Label>(className: "graph-caption");
                     if (graphCaption != null)
@@ -1824,6 +1921,8 @@ namespace Grapher.UI
 
                 if (i == 2)
                 {
+                    var isWs01Q3 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
+                    SetClass(predictScreen.Q<VisualElement>("ws01-q3-integral-card"), HiddenClass, !isWs01Q3);
                     var predictNote = predictScreen.Q<Label>(className: "note-copy");
                     if (predictNote != null) predictNote.text = $"Sau khi hoàn tất dự đoán, hãy quét đúng phiếu {lesson.TargetId}.";
                 }
@@ -1896,8 +1995,6 @@ namespace Grapher.UI
             {
                 var headerTitle = detailsScreen.Q<Label>(className: "mock-header-title");
                 if (headerTitle != null) headerTitle.text = $"{lesson.TargetId} · Chi tiết";
-                var expFormula = detailsScreen.Q<Label>(className: "explanation-formula");
-                if (expFormula != null) expFormula.text = lesson.ResultFormula;
             }
 
             var exploreScreen = _flowScreens[FlowExploreScreenIndex];
@@ -1915,6 +2012,8 @@ namespace Grapher.UI
         private void HandleUnsupportedLessonSelected()
         {
             ButtonFeedbackRequested?.Invoke();
+            ResetAllDragRotationsImmediate();
+            ResetArZoomImmediate();
             _currentLesson = null;
             _selectedWorksheetId = null;
             _selectedExpression = null;
@@ -1933,7 +2032,7 @@ namespace Grapher.UI
         {
             if (!HasSelectedLesson)
             {
-                ShowFeedback("Hãy chọn Bài 1 (WS-01) hoặc Bài 2 (WS-02) trước khi bắt đầu.");
+                ShowFeedback("Hãy chọn bài học trước khi bắt đầu.");
                 return;
             }
 
@@ -2302,7 +2401,12 @@ namespace Grapher.UI
             }
             else if (_currentFlowScreenIndex >= FlowGraphScreenIndex || CurrentStep != ARMathUIStep.ScanWorksheet)
             {
+                ResetAllDragRotationsImmediate();
                 ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
+            }
+            else
+            {
+                ResetAllDragRotationsImmediate();
             }
         }
 
@@ -2320,6 +2424,7 @@ namespace Grapher.UI
             }
 
             _hasScannedSelectedWorksheet = true;
+            _wasTracked = true;
             IsScanning = false;
             ClearFeedback();
             SetFlowScanStatus($"Đã nhận diện marker {_selectedWorksheetId}.");
@@ -2356,6 +2461,8 @@ namespace Grapher.UI
                 return false;
             }
 
+            ResetAllDragRotationsImmediate();
+            ResetArZoomImmediate();
             var error = string.IsNullOrEmpty(_currentLesson.LowerExpression)
                 ? _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.A, _currentLesson.B, _targetOrigin.OriginTransform)
                 : _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.LowerExpression, _currentLesson.A, _currentLesson.B, _targetOrigin.OriginTransform);
@@ -2546,6 +2653,615 @@ namespace Grapher.UI
             {
                 element.RemoveFromClassList(className);
             }
+        }
+
+        private void CacheRotatableGraphTransform()
+        {
+            var candidate = (_graphRenderer as Component)?.transform;
+            if (candidate == null && _graphRendererSource != null)
+            {
+                candidate = _graphRendererSource.transform;
+            }
+
+            if (candidate != null && _targetOrigin != null && candidate == _targetOrigin.OriginTransform)
+            {
+                _rotatableGraphTransform = null;
+                return;
+            }
+
+            _rotatableGraphTransform = candidate;
+        }
+
+        private void RegisterDragPointerCallbacks()
+        {
+            _regionsArDragSurface = _root.Q<VisualElement>("regions-ar-drag-surface");
+            _exploreArDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+
+            _arPointerDownCallback ??= HandleArPointerDown;
+            _arPointerMoveCallback ??= HandleArPointerMove;
+            _arPointerUpCallback ??= HandleArPointerUp;
+            _arPointerCancelCallback ??= HandleArPointerCancel;
+            _arPointerCaptureOutCallback ??= HandleArPointerCaptureOut;
+            _arWheelCallback ??= HandleArWheel;
+
+            RegisterArSurface(_regionsArDragSurface);
+            RegisterArSurface(_exploreArDragSurface);
+
+            _regionsPlotTargets = new[]
+            {
+                _root.Q<VisualElement>("regions-ws01-plot"),
+                _root.Q<VisualElement>("regions-ws02-plot"),
+                _root.Q<VisualElement>("regions-ws03-plot"),
+            };
+            _regionsPlotCanvases = new[]
+            {
+                _regionsWs01Canvas,
+                _regionsWs02Canvas,
+                _regionsWs03Canvas,
+            };
+
+            _canvasPointerDownCallback ??= HandleCanvasPointerDown;
+            _canvasPointerMoveCallback ??= HandleCanvasPointerMove;
+            _canvasPointerUpCallback ??= HandleCanvasPointerUp;
+            _canvasPointerCancelCallback ??= HandleCanvasPointerCancel;
+            _canvasPointerCaptureOutCallback ??= HandleCanvasPointerCaptureOut;
+
+            for (var i = 0; i < _regionsPlotTargets.Length; i++)
+            {
+                var plot = _regionsPlotTargets[i];
+                if (plot == null) continue;
+                plot.RegisterCallback(_canvasPointerDownCallback);
+                plot.RegisterCallback(_canvasPointerMoveCallback);
+                plot.RegisterCallback(_canvasPointerUpCallback);
+                plot.RegisterCallback(_canvasPointerCancelCallback);
+                plot.RegisterCallback(_canvasPointerCaptureOutCallback);
+            }
+        }
+
+        private void RegisterArSurface(VisualElement surface)
+        {
+            if (surface == null) return;
+            surface.RegisterCallback(_arPointerDownCallback);
+            surface.RegisterCallback(_arPointerMoveCallback);
+            surface.RegisterCallback(_arPointerUpCallback);
+            surface.RegisterCallback(_arPointerCancelCallback);
+            surface.RegisterCallback(_arPointerCaptureOutCallback);
+            surface.RegisterCallback(_arWheelCallback);
+        }
+
+        private void UnregisterDragPointerCallbacks()
+        {
+            UnregisterArSurface(_regionsArDragSurface);
+            UnregisterArSurface(_exploreArDragSurface);
+
+            if (_regionsPlotTargets != null && _canvasPointerDownCallback != null)
+            {
+                for (var i = 0; i < _regionsPlotTargets.Length; i++)
+                {
+                    var plot = _regionsPlotTargets[i];
+                    if (plot == null) continue;
+                    plot.UnregisterCallback(_canvasPointerDownCallback);
+                    plot.UnregisterCallback(_canvasPointerMoveCallback);
+                    plot.UnregisterCallback(_canvasPointerUpCallback);
+                    plot.UnregisterCallback(_canvasPointerCancelCallback);
+                    plot.UnregisterCallback(_canvasPointerCaptureOutCallback);
+                }
+            }
+
+            _regionsArDragSurface = null;
+            _exploreArDragSurface = null;
+            _regionsPlotTargets = null;
+            _regionsPlotCanvases = null;
+            _activeArDragSurface = null;
+            _activeCanvasPlot = null;
+            _activeCanvasElement = null;
+        }
+
+        private void UnregisterArSurface(VisualElement surface)
+        {
+            if (surface == null || _arPointerDownCallback == null) return;
+            surface.UnregisterCallback(_arPointerDownCallback);
+            surface.UnregisterCallback(_arPointerMoveCallback);
+            surface.UnregisterCallback(_arPointerUpCallback);
+            surface.UnregisterCallback(_arPointerCancelCallback);
+            surface.UnregisterCallback(_arPointerCaptureOutCallback);
+            if (_arWheelCallback != null)
+            {
+                surface.UnregisterCallback(_arWheelCallback);
+            }
+        }
+
+        private bool IsValidArDragSurfaceForCurrentScreen(VisualElement surface)
+        {
+            if (surface == null) return false;
+            if (surface == _regionsArDragSurface) return _currentFlowScreenIndex == FlowRegionsScreenIndex;
+            if (surface == _exploreArDragSurface) return _currentFlowScreenIndex == FlowExploreScreenIndex;
+            return false;
+        }
+
+        private void EnsureGraphBaseScaleCaptured()
+        {
+            if (_hasGraphBaseScale || _rotatableGraphTransform == null)
+            {
+                return;
+            }
+
+            if (_targetOrigin != null && _rotatableGraphTransform == _targetOrigin.OriginTransform)
+            {
+                return;
+            }
+
+            _graphBaseLocalScale = _rotatableGraphTransform.localScale;
+            _hasGraphBaseScale = true;
+        }
+
+        private void SetArZoomScale(float scale)
+        {
+            _arZoomScale = Mathf.Clamp(scale, MinArZoomScale, MaxArZoomScale);
+            if (_rotatableGraphTransform == null || !_hasGraphBaseScale)
+            {
+                return;
+            }
+
+            if (_targetOrigin != null && _rotatableGraphTransform == _targetOrigin.OriginTransform)
+            {
+                return;
+            }
+
+            _rotatableGraphTransform.localScale = _graphBaseLocalScale * _arZoomScale;
+        }
+
+        private void HandleArPointerDown(PointerDownEvent evt)
+        {
+            if (evt == null) return;
+            if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse && evt.button != 0) return;
+
+            var surface = evt.currentTarget as VisualElement;
+            if (!IsValidArDragSurfaceForCurrentScreen(surface) || !IsSelectedWorksheetTracked) return;
+
+            var pointerPos = new Vector2(evt.position.x, evt.position.y);
+
+            if (_activeArPointerId < 0)
+            {
+                if (!_hasGraphBasePose && _rotatableGraphTransform != null
+                    && (_targetOrigin == null || _rotatableGraphTransform != _targetOrigin.OriginTransform))
+                {
+                    _graphBaseLocalRotation = _rotatableGraphTransform.localRotation;
+                    _hasGraphBasePose = true;
+                }
+
+                _isArDragging = true;
+                _isArPinching = false;
+                _isArReturning = false;
+                _activeArPointerId = evt.pointerId;
+                _arPointerPosition = pointerPos;
+                _activeArDragSurface = surface;
+                _arDragStartPointerPosition = pointerPos;
+                _arDragStartYaw = _dragYawDegrees;
+                _arDragStartPitch = _dragPitchDegrees;
+                surface.CapturePointer(evt.pointerId);
+                evt.StopPropagation();
+                return;
+            }
+
+            if (_secondaryArPointerId < 0 && evt.pointerId != _activeArPointerId && surface == _activeArDragSurface)
+            {
+                _isArDragging = false;
+                _isArReturning = false;
+                _secondaryArPointerId = evt.pointerId;
+                _secondaryArPointerPosition = pointerPos;
+                _isArPinching = true;
+
+                EnsureGraphBaseScaleCaptured();
+                _pinchStartDistance = Vector2.Distance(_arPointerPosition, _secondaryArPointerPosition);
+                _pinchStartZoomScale = _arZoomScale;
+
+                surface.CapturePointer(evt.pointerId);
+                evt.StopPropagation();
+            }
+        }
+
+        private void HandleArPointerMove(PointerMoveEvent evt)
+        {
+            if (evt == null) return;
+
+            if (_isArPinching)
+            {
+                var pos = new Vector2(evt.position.x, evt.position.y);
+                if (evt.pointerId == _activeArPointerId)
+                {
+                    _arPointerPosition = pos;
+                }
+                else if (evt.pointerId == _secondaryArPointerId)
+                {
+                    _secondaryArPointerPosition = pos;
+                }
+                else
+                {
+                    return;
+                }
+
+                var currentDistance = Vector2.Distance(_arPointerPosition, _secondaryArPointerPosition);
+                if (_pinchStartDistance <= MinPinchDistancePixels)
+                {
+                    if (currentDistance > MinPinchDistancePixels)
+                    {
+                        _pinchStartDistance = currentDistance;
+                        _pinchStartZoomScale = _arZoomScale;
+                    }
+                }
+                else
+                {
+                    SetArZoomScale(_pinchStartZoomScale * (currentDistance / _pinchStartDistance));
+                }
+
+                evt.StopPropagation();
+                return;
+            }
+
+            if (!_isArDragging || evt.pointerId != _activeArPointerId) return;
+
+            _arPointerPosition = new Vector2(evt.position.x, evt.position.y);
+            var deltaX = _arPointerPosition.x - _arDragStartPointerPosition.x;
+            var deltaY = _arPointerPosition.y - _arDragStartPointerPosition.y;
+            _dragYawDegrees = Mathf.Clamp(
+                _arDragStartYaw - deltaX * DragRotationSensitivity,
+                -MaxArDragYawDegrees,
+                MaxArDragYawDegrees);
+            _dragPitchDegrees = Mathf.Clamp(
+                _arDragStartPitch + deltaY * DragRotationSensitivity,
+                -MaxArDragPitchDegrees,
+                MaxArDragPitchDegrees);
+
+            ApplyArDragRotation();
+            evt.StopPropagation();
+        }
+
+        private void HandleArPointerUp(PointerUpEvent evt)
+        {
+            if (evt == null) return;
+            if (HandleArPointerEnded(evt.pointerId, evt.currentTarget as VisualElement))
+            {
+                evt.StopPropagation();
+            }
+        }
+
+        private void HandleArPointerCancel(PointerCancelEvent evt)
+        {
+            if (evt == null) return;
+            if (HandleArPointerEnded(evt.pointerId, evt.currentTarget as VisualElement))
+            {
+                evt.StopPropagation();
+            }
+        }
+
+        private void HandleArPointerCaptureOut(PointerCaptureOutEvent evt)
+        {
+            if (evt == null) return;
+            HandleArPointerEnded(evt.pointerId, evt.currentTarget as VisualElement);
+        }
+
+        private bool HandleArPointerEnded(int pointerId, VisualElement eventSurface)
+        {
+            if (pointerId < 0 || (pointerId != _activeArPointerId && pointerId != _secondaryArPointerId))
+            {
+                return false;
+            }
+
+            if (eventSurface != null && eventSurface != _activeArDragSurface)
+            {
+                return false;
+            }
+
+            var surface = _activeArDragSurface;
+            if (_isArPinching)
+            {
+                _isArPinching = false;
+                if (pointerId == _activeArPointerId)
+                {
+                    _activeArPointerId = _secondaryArPointerId;
+                    _arPointerPosition = _secondaryArPointerPosition;
+                }
+
+                _secondaryArPointerId = -1;
+                if (surface != null && surface.HasPointerCapture(pointerId))
+                {
+                    surface.ReleasePointer(pointerId);
+                }
+
+                _isArDragging = true;
+                _isArReturning = false;
+                _arDragStartPointerPosition = _arPointerPosition;
+                _arDragStartYaw = _dragYawDegrees;
+                _arDragStartPitch = _dragPitchDegrees;
+                return true;
+            }
+
+            if (!_isArDragging || pointerId != _activeArPointerId)
+            {
+                return false;
+            }
+
+            FinishArDrag();
+            return true;
+        }
+
+        private void HandleArWheel(WheelEvent evt)
+        {
+            if (evt == null || Mathf.Approximately(evt.delta.y, 0f)) return;
+
+            var surface = evt.currentTarget as VisualElement;
+            if (!IsValidArDragSurfaceForCurrentScreen(surface) || !IsSelectedWorksheetTracked) return;
+
+            EnsureGraphBaseScaleCaptured();
+            var factor = 1f - Mathf.Clamp(evt.delta.y, -5f, 5f) * WheelZoomSensitivity;
+            SetArZoomScale(_arZoomScale * factor);
+            evt.StopPropagation();
+        }
+
+        private void FinishArDrag()
+        {
+            var surface = _activeArDragSurface;
+            var pointerId = _activeArPointerId;
+            _isArDragging = false;
+            _activeArPointerId = -1;
+            _activeArDragSurface = null;
+
+            if (surface != null && pointerId >= 0 && surface.HasPointerCapture(pointerId))
+            {
+                surface.ReleasePointer(pointerId);
+            }
+
+            if (!Mathf.Approximately(_dragYawDegrees, 0f) || !Mathf.Approximately(_dragPitchDegrees, 0f))
+            {
+                _isArReturning = true;
+                _arReturnElapsed = 0f;
+                _arReturnStartYaw = _dragYawDegrees;
+                _arReturnStartPitch = _dragPitchDegrees;
+            }
+            else
+            {
+                RestoreBaseGraphPose();
+            }
+        }
+
+        private void HandleCanvasPointerDown(PointerDownEvent evt)
+        {
+            if (evt == null || _isCanvasDragging || _currentFlowScreenIndex != FlowRegionsScreenIndex) return;
+            if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse && evt.button != 0) return;
+
+            var plot = evt.currentTarget as VisualElement;
+            if (plot == null || plot.ClassListContains(HiddenClass) || _regionsPlotTargets == null || _regionsPlotCanvases == null) return;
+
+            VisualElement canvas = null;
+            for (var i = 0; i < _regionsPlotTargets.Length; i++)
+            {
+                if (_regionsPlotTargets[i] == plot)
+                {
+                    canvas = _regionsPlotCanvases[i];
+                    break;
+                }
+            }
+
+            if (canvas == null) return;
+
+            _isCanvasDragging = true;
+            _isCanvasReturning = false;
+            _activeCanvasPointerId = evt.pointerId;
+            _activeCanvasPlot = plot;
+            _activeCanvasElement = canvas;
+            _canvasDragStartX = evt.position.x;
+            _canvasDragStartDegrees = _canvasDragDegrees;
+            plot.CapturePointer(evt.pointerId);
+            evt.StopPropagation();
+        }
+
+        private void HandleCanvasPointerMove(PointerMoveEvent evt)
+        {
+            if (!_isCanvasDragging || evt == null || evt.pointerId != _activeCanvasPointerId || _activeCanvasElement == null) return;
+
+            var deltaX = evt.position.x - _canvasDragStartX;
+            _canvasDragDegrees = Mathf.Clamp(
+                _canvasDragStartDegrees + deltaX * DragRotationSensitivity,
+                -MaxCanvasDragDegrees,
+                MaxCanvasDragDegrees);
+            ApplyCanvasDragRotation(_activeCanvasElement, _canvasDragDegrees);
+            evt.StopPropagation();
+        }
+
+        private void HandleCanvasPointerUp(PointerUpEvent evt)
+        {
+            if (!_isCanvasDragging || evt == null || evt.pointerId != _activeCanvasPointerId) return;
+            FinishCanvasDrag();
+            evt.StopPropagation();
+        }
+
+        private void HandleCanvasPointerCancel(PointerCancelEvent evt)
+        {
+            if (!_isCanvasDragging || evt == null || evt.pointerId != _activeCanvasPointerId) return;
+            FinishCanvasDrag();
+            evt.StopPropagation();
+        }
+
+        private void HandleCanvasPointerCaptureOut(PointerCaptureOutEvent evt)
+        {
+            if (!_isCanvasDragging) return;
+            if (evt != null && evt.currentTarget as VisualElement != _activeCanvasPlot) return;
+            FinishCanvasDrag();
+        }
+
+        private void FinishCanvasDrag()
+        {
+            var plot = _activeCanvasPlot;
+            var pointerId = _activeCanvasPointerId;
+            _isCanvasDragging = false;
+            _activeCanvasPointerId = -1;
+            _activeCanvasPlot = null;
+
+            if (plot != null && pointerId >= 0 && plot.HasPointerCapture(pointerId))
+            {
+                plot.ReleasePointer(pointerId);
+            }
+
+            if (!Mathf.Approximately(_canvasDragDegrees, 0f))
+            {
+                _isCanvasReturning = true;
+                _canvasReturnElapsed = 0f;
+                _canvasReturnStartDegrees = _canvasDragDegrees;
+            }
+            else if (_activeCanvasElement != null)
+            {
+                ApplyCanvasDragRotation(_activeCanvasElement, 0f);
+                _activeCanvasElement = null;
+            }
+        }
+
+        /// <summary>
+        /// Cập nhật chuyển động hồi về góc ban đầu sau khi người dùng nhấc tay.
+        /// </summary>
+        public void StepDragReturn(float deltaTime)
+        {
+            if ((!_isArReturning && !_isCanvasReturning) || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            if (_isArReturning)
+            {
+                _arReturnElapsed += deltaTime;
+                var t = Mathf.Clamp01(_arReturnElapsed / DragReturnDurationSeconds);
+                var inv = 1f - t;
+                var eased = 1f - inv * inv * inv;
+                if (t >= 1f)
+                {
+                    _dragYawDegrees = 0f;
+                    _dragPitchDegrees = 0f;
+                    _isArReturning = false;
+                    RestoreBaseGraphPose();
+                }
+                else
+                {
+                    _dragYawDegrees = Mathf.Lerp(_arReturnStartYaw, 0f, eased);
+                    _dragPitchDegrees = Mathf.Lerp(_arReturnStartPitch, 0f, eased);
+                    ApplyArDragRotation();
+                }
+            }
+
+            if (_isCanvasReturning)
+            {
+                _canvasReturnElapsed += deltaTime;
+                var t = Mathf.Clamp01(_canvasReturnElapsed / DragReturnDurationSeconds);
+                var inv = 1f - t;
+                var eased = 1f - inv * inv * inv;
+                if (t >= 1f)
+                {
+                    _canvasDragDegrees = 0f;
+                    _isCanvasReturning = false;
+                    if (_activeCanvasElement != null)
+                    {
+                        ApplyCanvasDragRotation(_activeCanvasElement, 0f);
+                        _activeCanvasElement = null;
+                    }
+                }
+                else
+                {
+                    _canvasDragDegrees = Mathf.Lerp(_canvasReturnStartDegrees, 0f, eased);
+                    if (_activeCanvasElement != null)
+                    {
+                        ApplyCanvasDragRotation(_activeCanvasElement, _canvasDragDegrees);
+                    }
+                }
+            }
+        }
+
+        private void ApplyArDragRotation()
+        {
+            if (_rotatableGraphTransform == null || !_hasGraphBasePose)
+            {
+                return;
+            }
+
+            if (_targetOrigin != null && _rotatableGraphTransform == _targetOrigin.OriginTransform)
+            {
+                return;
+            }
+
+            var yawRotation = Quaternion.AngleAxis(_dragYawDegrees, Vector3.up);
+            var pitchRotation = Quaternion.AngleAxis(_dragPitchDegrees, Vector3.right);
+            _rotatableGraphTransform.localRotation = _graphBaseLocalRotation * yawRotation * pitchRotation;
+        }
+
+        private void RestoreBaseGraphPose()
+        {
+            if (_hasGraphBasePose && _rotatableGraphTransform != null
+                && (_targetOrigin == null || _rotatableGraphTransform != _targetOrigin.OriginTransform))
+            {
+                _rotatableGraphTransform.localRotation = _graphBaseLocalRotation;
+            }
+
+            _hasGraphBasePose = false;
+        }
+
+        private static void ApplyCanvasDragRotation(VisualElement canvas, float degrees)
+        {
+            if (canvas == null) return;
+            canvas.style.rotate = new StyleRotate(new Rotate(new Angle(degrees, AngleUnit.Degree)));
+        }
+
+        private void ResetArZoomImmediate()
+        {
+            if (_hasGraphBaseScale && _rotatableGraphTransform != null
+                && (_targetOrigin == null || _rotatableGraphTransform != _targetOrigin.OriginTransform))
+            {
+                _rotatableGraphTransform.localScale = _graphBaseLocalScale;
+            }
+
+            _hasGraphBaseScale = false;
+            _arZoomScale = 1f;
+            _pinchStartDistance = 0f;
+            _pinchStartZoomScale = 1f;
+        }
+
+        private void ResetAllDragRotationsImmediate()
+        {
+            var surface = _activeArDragSurface;
+            var primaryPointerId = _activeArPointerId;
+            var secondaryPointerId = _secondaryArPointerId;
+            _isArDragging = false;
+            _isArPinching = false;
+            _isArReturning = false;
+            _activeArPointerId = -1;
+            _secondaryArPointerId = -1;
+            _activeArDragSurface = null;
+
+            if (surface != null && primaryPointerId >= 0 && surface.HasPointerCapture(primaryPointerId))
+            {
+                surface.ReleasePointer(primaryPointerId);
+            }
+
+            if (surface != null && secondaryPointerId >= 0 && surface.HasPointerCapture(secondaryPointerId))
+            {
+                surface.ReleasePointer(secondaryPointerId);
+            }
+
+            if (_activeCanvasPlot != null && _activeCanvasPointerId >= 0 && _activeCanvasPlot.HasPointerCapture(_activeCanvasPointerId))
+            {
+                _activeCanvasPlot.ReleasePointer(_activeCanvasPointerId);
+            }
+
+            _dragYawDegrees = 0f;
+            _dragPitchDegrees = 0f;
+            RestoreBaseGraphPose();
+
+            _isCanvasDragging = false;
+            _isCanvasReturning = false;
+            _activeCanvasPointerId = -1;
+            _activeCanvasPlot = null;
+            _activeCanvasElement = null;
+            _canvasDragDegrees = 0f;
+            ApplyCanvasDragRotation(_regionsWs01Canvas, 0f);
+            ApplyCanvasDragRotation(_regionsWs02Canvas, 0f);
+            ApplyCanvasDragRotation(_regionsWs03Canvas, 0f);
         }
     }
 }

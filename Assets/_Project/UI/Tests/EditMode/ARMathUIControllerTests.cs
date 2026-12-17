@@ -326,7 +326,7 @@ namespace Grapher.UI.Tests
         }
 
         [Test]
-        public void SelectLesson1_Answers1A_2D_3A_RecordsAllCorrect()
+        public void SelectLesson1_Answers1B_2D_3A_RecordsAllCorrect_And1AIsIncorrect()
         {
             Submit(_root.Q<Button>("mock-lesson-1"));
             Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text,
@@ -340,8 +340,57 @@ namespace Grapher.UI.Tests
             Submit(_root.Q<Button>("mock-q3-a"));
             Submit(_root.Q<Button>("mock-finish-prediction"));
 
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Submit(_root.Q<Button>("flow-axis-ox"));
+            Submit(_root.Q<Button>("mock-next-observe"));
+            Submit(_root.Q<Button>("mock-view-result"));
+
             var resultScreen = _root.Q("screen-result");
+            Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("2/3"));
+
+            Submit(_root.Q<Button>("mock-view-details"));
+            Assert.That(_root.Q<Label>("detail-q1-status").text, Is.EqualTo("Chưa chính xác"));
+            Assert.That(_root.Q<Label>("detail-q1-correct").text, Does.Contain("B — Sai, vì diện tích S > 0."));
+
+            // Now select B for Q1 -> 3/3
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Submit(_root.Q<Button>("flow-axis-ox"));
+            Submit(_root.Q<Button>("mock-next-observe"));
+            Submit(_root.Q<Button>("mock-view-result"));
             Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("3/3"));
+        }
+
+        [Test]
+        public void IntegralCards_AndDetailsMemoryCardWithoutFormula_MatchLessonSelection()
+        {
+            var detailsScreen = _root.Q("screen-answer-details");
+            var explanationCard = detailsScreen.Q(className: "explanation-card");
+            Assert.That(explanationCard, Is.Not.Null);
+            Assert.That(explanationCard.Q(className: "explanation-formula"), Is.Null);
+            Assert.That(explanationCard.Q<Label>(className: "detail-eyebrow").text, Is.EqualTo("GHI NHỚ"));
+            Assert.That(explanationCard.Q<Label>(className: "explanation-copy").text, Is.Not.Empty);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(_root.Q("ws01-q3-integral-card").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("ws03-q2-integral-card").ClassListContains("hidden"), Is.True);
+
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            Assert.That(_root.Q("ws01-q3-integral-card").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws03-q2-integral-card").ClassListContains("hidden"), Is.True);
+
+            Submit(_root.Q<Button>("mock-lesson-3"));
+            Assert.That(_root.Q("ws01-q3-integral-card").ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("ws03-q2-integral-card").ClassListContains("hidden"), Is.False);
         }
 
         [Test]
@@ -618,6 +667,652 @@ namespace Grapher.UI.Tests
             Assert.That(_root.Q("step-3-panel").ClassListContains("hidden"), Is.True);
         }
 
+        [TestCase("mock-lesson-1", "WS-01")]
+        [TestCase("mock-lesson-2", "WS-02")]
+        [TestCase("mock-lesson-3", "WS-03")]
+        public void ObserveRegions_AndExplore_DragRotatesArTransform_AndSmoothlyReturnsToExactBasePose(string lessonButtonName, string targetId)
+        {
+            var originGo = new GameObject("TestTargetOrigin");
+            var rendererGo = new GameObject("TestGraphRenderer");
+            try
+            {
+                var baseOriginRotation = Quaternion.Euler(10f, 20f, 5f);
+                var baseRendererRotation = Quaternion.Euler(15f, -25f, 8f);
+                originGo.transform.localRotation = baseOriginRotation;
+                rendererGo.transform.localRotation = baseRendererRotation;
+
+                var realTransformOrigin = new FakeTransformTargetOrigin(originGo.transform) { TargetId = targetId, IsTracked = true };
+                var componentRenderer = rendererGo.AddComponent<FakeGraphRendererComponent>();
+                _controller.SetDependencies(realTransformOrigin, componentRenderer);
+
+                NavigateThroughScanToRegions(lessonButtonName);
+                var drawCountBeforeDrag = componentRenderer.DrawCallCount;
+
+                // Drag on screen-observe-regions AR surface
+                var regionsDragSurface = _root.Q<VisualElement>("regions-ar-drag-surface");
+                DispatchPointerDown(regionsDragSurface, new Vector2(100f, 100f));
+                Assert.That(_controller.IsDraggingArModel, Is.True);
+                Assert.That(regionsDragSurface.HasPointerCapture(PointerId.mousePointerId), Is.True);
+
+                DispatchPointerMove(regionsDragSurface, new Vector2(180f, 140f));
+                Assert.That(rendererGo.transform.localRotation, Is.Not.EqualTo(baseRendererRotation));
+                Assert.That(originGo.transform.localRotation, Is.EqualTo(baseOriginRotation));
+                Assert.That(componentRenderer.DrawCallCount, Is.EqualTo(drawCountBeforeDrag));
+
+                DispatchPointerUp(regionsDragSurface, new Vector2(180f, 140f));
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+                Assert.That(regionsDragSurface.HasPointerCapture(PointerId.mousePointerId), Is.False);
+                Assert.That(_controller.IsReturningArModel, Is.True);
+
+                _controller.StepDragReturn(0.1f);
+                Assert.That(_controller.IsReturningArModel, Is.True);
+                Assert.That(Mathf.Abs(_controller.DragYawDegrees), Is.GreaterThan(0.01f));
+
+                _controller.StepDragReturn(0.5f);
+                Assert.That(_controller.IsReturningArModel, Is.False);
+                Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+                Assert.That(_controller.DragPitchDegrees, Is.EqualTo(0f));
+                Assert.That(Quaternion.Angle(rendererGo.transform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+
+                // Proceed to screen-ar-explore and test across Miền, Khối, Đĩa
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+
+                var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                string[] tabNames = { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
+                foreach (var tabName in tabNames)
+                {
+                    Submit(_root.Q<Button>(tabName));
+                    DispatchPointerDown(exploreDragSurface, new Vector2(150f, 150f));
+                    DispatchPointerMove(exploreDragSurface, new Vector2(210f, 120f));
+                    Assert.That(rendererGo.transform.localRotation, Is.Not.EqualTo(baseRendererRotation));
+                    Assert.That(originGo.transform.localRotation, Is.EqualTo(baseOriginRotation));
+                    DispatchPointerUp(exploreDragSurface, new Vector2(210f, 120f));
+                    _controller.StepDragReturn(0.5f);
+                    Assert.That(Quaternion.Angle(rendererGo.transform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+                Object.DestroyImmediate(rendererGo);
+            }
+        }
+
+        [TestCase("mock-lesson-1", "WS-01", "regions-ws01-plot", "regions-ws01-canvas")]
+        [TestCase("mock-lesson-2", "WS-02", "regions-ws02-plot", "regions-ws02-canvas")]
+        [TestCase("mock-lesson-3", "WS-03", "regions-ws03-plot", "regions-ws03-canvas")]
+        public void ObserveRegions_Drag2DCanvas_RotatesOnlyCanvas_AndReturnsToZero(
+            string lessonButtonName, string targetId, string plotName, string canvasName)
+        {
+            _targetOrigin.TargetId = targetId;
+            _targetOrigin.IsTracked = true;
+            NavigateThroughScanToRegions(lessonButtonName);
+
+            var plot = _root.Q<VisualElement>(plotName);
+            var canvas = _root.Q<VisualElement>(canvasName);
+
+            DispatchPointerDown(plot, new Vector2(120f, 100f));
+            Assert.That(_controller.IsDraggingRegionsCanvas, Is.True);
+            Assert.That(plot.HasPointerCapture(PointerId.mousePointerId), Is.True);
+
+            DispatchPointerMove(plot, new Vector2(180f, 100f));
+            Assert.That(_controller.RegionsCanvasRotationDegrees, Is.GreaterThan(0f));
+            Assert.That(canvas.style.rotate.value.angle.value, Is.EqualTo(_controller.RegionsCanvasRotationDegrees).Within(0.01f));
+            Assert.That(plot.style.rotate.value.angle.value, Is.EqualTo(0f));
+
+            DispatchPointerUp(plot, new Vector2(180f, 100f));
+            Assert.That(_controller.IsDraggingRegionsCanvas, Is.False);
+            Assert.That(plot.HasPointerCapture(PointerId.mousePointerId), Is.False);
+            Assert.That(_controller.IsReturningRegionsCanvas, Is.True);
+
+            _controller.StepDragReturn(0.5f);
+            Assert.That(_controller.IsReturningRegionsCanvas, Is.False);
+            Assert.That(_controller.RegionsCanvasRotationDegrees, Is.EqualTo(0f));
+            Assert.That(canvas.style.rotate.value.angle.value, Is.EqualTo(0f).Within(0.01f));
+        }
+
+        [Test]
+        public void ExploreDrag_DoesNotTriggerTabsSliderOrNavigationButtons()
+        {
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+            NavigateThroughScanToRegions("mock-lesson-2");
+            Submit(_root.Q<Button>("mock-view-result"));
+            Submit(_root.Q<Button>("mock-view-details"));
+            Submit(_root.Q<Button>("mock-explore-ar"));
+            AssertFlowScreen("screen-ar-explore");
+
+            var modeBeforeDrag = _controller.ActiveViewMode;
+            var diskCountBeforeDrag = _controller.DiskCount;
+
+            var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+            DispatchPointerDown(exploreDragSurface, new Vector2(100f, 100f));
+            DispatchPointerMove(exploreDragSurface, new Vector2(190f, 80f));
+            DispatchPointerUp(exploreDragSurface, new Vector2(190f, 80f));
+
+            AssertFlowScreen("screen-ar-explore");
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(modeBeforeDrag));
+            Assert.That(_controller.DiskCount, Is.EqualTo(diskCountBeforeDrag));
+
+            // Tabs and slider still work after dragging
+            Submit(_root.Q<Button>("mock-tab-bottom"));
+            Assert.That(_controller.ActiveViewMode, Is.EqualTo(SolidViewMode.Disks));
+            var slider = _root.Q<SliderInt>("explore-disk-slider");
+            slider.value = 18;
+            Assert.That(_controller.DiskCount, Is.EqualTo(18));
+        }
+
+        [Test]
+        public void DragStateAndPose_ResetImmediately_OnLeaveScreen_ChangeLesson_LostTracking_AndUnbind()
+        {
+            var originGo = new GameObject("TestTargetOrigin_Reset");
+            var rendererGo = new GameObject("TestGraphRenderer_Reset");
+            try
+            {
+                var baseRendererRotation = Quaternion.Euler(5f, 30f, -10f);
+                rendererGo.transform.localRotation = baseRendererRotation;
+
+                var realTransformOrigin = new FakeTransformTargetOrigin(originGo.transform) { TargetId = "WS-01", IsTracked = true };
+                var componentRenderer = rendererGo.AddComponent<FakeGraphRendererComponent>();
+                _controller.SetDependencies(realTransformOrigin, componentRenderer);
+
+                NavigateThroughScanToRegions("mock-lesson-1");
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+
+                var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+
+                // 1. Leave screen resets drag & pose
+                DispatchPointerDown(exploreDragSurface, new Vector2(100f, 100f));
+                DispatchPointerMove(exploreDragSurface, new Vector2(170f, 130f));
+                Assert.That(_controller.IsDraggingArModel, Is.True);
+                Submit(_root.Q<Button>("mock-back-explore"));
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+                Assert.That(_controller.IsReturningArModel, Is.False);
+                Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+                Assert.That(exploreDragSurface.HasPointerCapture(PointerId.mousePointerId), Is.False);
+                Assert.That(Quaternion.Angle(rendererGo.transform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+
+                // 2. Lost tracking resets drag & pose
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                DispatchPointerDown(exploreDragSurface, new Vector2(100f, 100f));
+                DispatchPointerMove(exploreDragSurface, new Vector2(160f, 110f));
+                realTransformOrigin.IsTracked = false;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+                Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+                Assert.That(exploreDragSurface.HasPointerCapture(PointerId.mousePointerId), Is.False);
+                Assert.That(Quaternion.Angle(rendererGo.transform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+
+                // 3. Change lesson resets drag & pose
+                realTransformOrigin.IsTracked = true;
+                _controller.SyncTrackingState();
+                DispatchPointerDown(exploreDragSurface, new Vector2(100f, 100f));
+                DispatchPointerMove(exploreDragSurface, new Vector2(160f, 110f));
+                Submit(_root.Q<Button>("mock-lesson-2"));
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+                Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+                Assert.That(Quaternion.Angle(rendererGo.transform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+
+                // 4. Unbind resets drag & pose
+                _controller.Unbind();
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+                Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+                Object.DestroyImmediate(rendererGo);
+            }
+        }
+
+        private void NavigateThroughScanToRegions(string lessonButtonName)
+        {
+            Submit(_root.Q<Button>(lessonButtonName));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-a"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-a"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Submit(_root.Q<Button>("flow-axis-ox"));
+            Submit(_root.Q<Button>("mock-next-observe"));
+            AssertFlowScreen("screen-observe-regions");
+        }
+
+        [TestCase("mock-lesson-1", "WS-01")]
+        [TestCase("mock-lesson-2", "WS-02")]
+        [TestCase("mock-lesson-3", "WS-03")]
+        public void ArDrag_HorizontalRotatesOnlyLocalOy_VerticalRotatesOnlyLocalOx_DiagonalCombinesBoth(
+            string lessonButtonName, string targetId)
+        {
+            var originGo = new GameObject("TestTargetOrigin_TwoAxis");
+            var rendererGo = new GameObject("TestGraphRenderer_TwoAxis");
+            try
+            {
+                var baseOriginRotation = Quaternion.Euler(12f, -18f, 7f);
+                var baseRendererRotation = Quaternion.Euler(17f, -31f, 11f);
+                originGo.transform.localRotation = baseOriginRotation;
+                rendererGo.transform.localRotation = baseRendererRotation;
+
+                var realTransformOrigin = new FakeTransformTargetOrigin(originGo.transform) { TargetId = targetId, IsTracked = true };
+                var componentRenderer = rendererGo.AddComponent<FakeGraphRendererComponent>();
+                _controller.SetDependencies(realTransformOrigin, componentRenderer);
+
+                NavigateThroughScanToRegions(lessonButtonName);
+                var regionsDragSurface = _root.Q<VisualElement>("regions-ar-drag-surface");
+                AssertTwoAxisDragBehavior(regionsDragSurface, rendererGo.transform, baseRendererRotation, originGo.transform, baseOriginRotation, componentRenderer);
+
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+
+                var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                string[] tabNames = { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
+                foreach (var tabName in tabNames)
+                {
+                    Submit(_root.Q<Button>(tabName));
+                    AssertTwoAxisDragBehavior(exploreDragSurface, rendererGo.transform, baseRendererRotation, originGo.transform, baseOriginRotation, componentRenderer);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+                Object.DestroyImmediate(rendererGo);
+            }
+        }
+
+        private void AssertTwoAxisDragBehavior(
+            VisualElement surface,
+            Transform rendererTransform,
+            Quaternion baseRendererRotation,
+            Transform originTransform,
+            Quaternion baseOriginRotation,
+            FakeGraphRendererComponent renderer)
+        {
+            var drawCountBefore = renderer.DrawCallCount;
+            var startPos = new Vector2(150f, 150f);
+
+            // 1. Pure horizontal drag -> rotates ONLY around local Oy (Vector3.up)
+            DispatchPointerDown(surface, startPos);
+            DispatchPointerMove(surface, startPos + new Vector2(80f, 0f));
+            var relHorizontal = Quaternion.Inverse(baseRendererRotation) * rendererTransform.localRotation;
+            var expectedHorizontal = Quaternion.AngleAxis(_controller.DragYawDegrees, Vector3.up);
+            Assert.That(_controller.DragPitchDegrees, Is.EqualTo(0f));
+            Assert.That(_controller.DragYawDegrees, Is.Not.EqualTo(0f));
+            Assert.That(Quaternion.Angle(relHorizontal, expectedHorizontal), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(relHorizontal * Vector3.up, Vector3.up), Is.LessThan(0.0001f));
+            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRotation));
+            DispatchPointerUp(surface, startPos + new Vector2(80f, 0f));
+            _controller.StepDragReturn(0.5f);
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+
+            // 2. Pure vertical drag -> rotates ONLY around local Ox (Vector3.right); release via cancel
+            DispatchPointerDown(surface, startPos);
+            DispatchPointerMove(surface, startPos + new Vector2(0f, 60f));
+            var relVertical = Quaternion.Inverse(baseRendererRotation) * rendererTransform.localRotation;
+            var expectedVertical = Quaternion.AngleAxis(_controller.DragPitchDegrees, Vector3.right);
+            Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+            Assert.That(_controller.DragPitchDegrees, Is.Not.EqualTo(0f));
+            Assert.That(Quaternion.Angle(relVertical, expectedVertical), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(relVertical * Vector3.right, Vector3.right), Is.LessThan(0.0001f));
+            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRotation));
+            DispatchPointerCancel(surface, startPos + new Vector2(0f, 60f));
+            _controller.StepDragReturn(0.5f);
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+
+            // 3. Diagonal drag -> combines local Oy * local Ox
+            DispatchPointerDown(surface, startPos);
+            DispatchPointerMove(surface, startPos + new Vector2(80f, 60f));
+            var relDiagonal = Quaternion.Inverse(baseRendererRotation) * rendererTransform.localRotation;
+            var expectedDiagonal =
+                Quaternion.AngleAxis(_controller.DragYawDegrees, Vector3.up) *
+                Quaternion.AngleAxis(_controller.DragPitchDegrees, Vector3.right);
+            Assert.That(_controller.DragYawDegrees, Is.Not.EqualTo(0f));
+            Assert.That(_controller.DragPitchDegrees, Is.Not.EqualTo(0f));
+            Assert.That(Quaternion.Angle(relDiagonal, expectedDiagonal), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(relDiagonal * Vector3.up, Vector3.up), Is.GreaterThan(0.01f));
+            Assert.That(Vector3.Distance(relDiagonal * Vector3.right, Vector3.right), Is.GreaterThan(0.01f));
+            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRotation));
+            Assert.That(renderer.DrawCallCount, Is.EqualTo(drawCountBefore));
+            DispatchPointerUp(surface, startPos + new Vector2(80f, 60f));
+            _controller.StepDragReturn(0.5f);
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
+        }
+
+        private static void DispatchPointerDown(VisualElement target, Vector2 position)
+        {
+            using var evt = PointerDownEvent.GetPooled(new Event
+            {
+                type = EventType.MouseDown,
+                mousePosition = position,
+                button = 0
+            });
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private static void DispatchPointerMove(VisualElement target, Vector2 position)
+        {
+            using var evt = PointerMoveEvent.GetPooled(new Event
+            {
+                type = EventType.MouseDrag,
+                mousePosition = position,
+                button = 0
+            });
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private static void DispatchPointerUp(VisualElement target, Vector2 position)
+        {
+            using var evt = PointerUpEvent.GetPooled(new Event
+            {
+                type = EventType.MouseUp,
+                mousePosition = position,
+                button = 0
+            });
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        [TestCase("mock-lesson-1", "WS-01")]
+        [TestCase("mock-lesson-2", "WS-02")]
+        [TestCase("mock-lesson-3", "WS-03")]
+        public void ArPinchZoom_ScalesModelAroundCenter_ReanchorsSingleFinger_PersistsUntilLeaveOrLessonChange(
+            string lessonButtonName, string targetId)
+        {
+            var originGo = new GameObject("TestTargetOrigin_Pinch");
+            var rendererGo = new GameObject("TestGraphRenderer_Pinch");
+            try
+            {
+                var baseOriginPos = new Vector3(1f, 2f, 3f);
+                var baseOriginRot = Quaternion.Euler(10f, -20f, 5f);
+                var baseOriginScale = Vector3.one;
+                originGo.transform.SetLocalPositionAndRotation(baseOriginPos, baseOriginRot);
+                originGo.transform.localScale = baseOriginScale;
+
+                var baseRendererPos = new Vector3(0.25f, 0.5f, -0.1f);
+                var baseRendererRot = Quaternion.Euler(15f, -25f, 8f);
+                var baseRendererScale = new Vector3(0.8f, 0.8f, 0.8f);
+                rendererGo.transform.SetLocalPositionAndRotation(baseRendererPos, baseRendererRot);
+                rendererGo.transform.localScale = baseRendererScale;
+
+                var realTransformOrigin = new FakeTransformTargetOrigin(originGo.transform) { TargetId = targetId, IsTracked = true };
+                var componentRenderer = rendererGo.AddComponent<FakeGraphRendererComponent>();
+                _controller.SetDependencies(realTransformOrigin, componentRenderer);
+
+                NavigateThroughScanToRegions(lessonButtonName);
+                AssertSurfacePinchBehavior(
+                    _root.Q<VisualElement>("regions-ar-drag-surface"),
+                    rendererGo.transform,
+                    baseRendererPos,
+                    baseRendererRot,
+                    baseRendererScale,
+                    originGo.transform,
+                    baseOriginPos,
+                    baseOriginRot,
+                    baseOriginScale,
+                    componentRenderer);
+
+                // Leaving regions resets zoom back to 1f
+                Submit(_root.Q<Button>("mock-view-result"));
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(Vector3.Distance(rendererGo.transform.localScale, baseRendererScale), Is.LessThan(0.001f));
+
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+
+                var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                string[] tabNames = { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
+                foreach (var tabName in tabNames)
+                {
+                    Submit(_root.Q<Button>(tabName));
+                    AssertSurfacePinchBehavior(
+                        exploreDragSurface,
+                        rendererGo.transform,
+                        baseRendererPos,
+                        baseRendererRot,
+                        baseRendererScale,
+                        originGo.transform,
+                        baseOriginPos,
+                        baseOriginRot,
+                        baseOriginScale,
+                        componentRenderer);
+                }
+
+                // Leaving explore screen resets zoom
+                Submit(_root.Q<Button>("mock-back-explore"));
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(Vector3.Distance(rendererGo.transform.localScale, baseRendererScale), Is.LessThan(0.001f));
+
+                // Re-enter explore, zoom in, then change lesson -> resets zoom
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                DispatchTouchDown(exploreDragSurface, 0, new Vector2(120f, 150f));
+                DispatchTouchDown(exploreDragSurface, 1, new Vector2(220f, 150f));
+                DispatchTouchMove(exploreDragSurface, 1, new Vector2(320f, 150f));
+                DispatchTouchUp(exploreDragSurface, 1, new Vector2(320f, 150f));
+                DispatchTouchUp(exploreDragSurface, 0, new Vector2(120f, 150f));
+                Assert.That(_controller.ArZoomScale, Is.GreaterThan(1.5f));
+
+                Submit(_root.Q<Button>("mock-lesson-2"));
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(Vector3.Distance(rendererGo.transform.localScale, baseRendererScale), Is.LessThan(0.001f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+                Object.DestroyImmediate(rendererGo);
+            }
+        }
+
+        [Test]
+        public void ArWheelZoom_WorksInEditor_ClampsLimits_AndResetsOnLeaveScreen()
+        {
+            var originGo = new GameObject("TestTargetOrigin_Wheel");
+            var rendererGo = new GameObject("TestGraphRenderer_Wheel");
+            try
+            {
+                var baseRendererScale = new Vector3(1.2f, 1.2f, 1.2f);
+                rendererGo.transform.localScale = baseRendererScale;
+
+                var realTransformOrigin = new FakeTransformTargetOrigin(originGo.transform) { TargetId = "WS-01", IsTracked = true };
+                var componentRenderer = rendererGo.AddComponent<FakeGraphRendererComponent>();
+                _controller.SetDependencies(realTransformOrigin, componentRenderer);
+
+                NavigateThroughScanToRegions("mock-lesson-1");
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+
+                var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                DispatchWheel(exploreDragSurface, -3f);
+                Assert.That(_controller.ArZoomScale, Is.GreaterThan(1f));
+                Assert.That(Vector3.Distance(rendererGo.transform.localScale, baseRendererScale * _controller.ArZoomScale), Is.LessThan(0.001f));
+                Assert.That(originGo.transform.localScale, Is.EqualTo(Vector3.one));
+
+                for (var i = 0; i < 20; i++) DispatchWheel(exploreDragSurface, -5f);
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(2.5f).Within(0.001f));
+
+                for (var i = 0; i < 40; i++) DispatchWheel(exploreDragSurface, 5f);
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(0.5f).Within(0.001f));
+
+                Submit(_root.Q<Button>("mock-back-explore"));
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(Vector3.Distance(rendererGo.transform.localScale, baseRendererScale), Is.LessThan(0.001f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+                Object.DestroyImmediate(rendererGo);
+            }
+        }
+
+        private void AssertSurfacePinchBehavior(
+            VisualElement surface,
+            Transform rendererTransform,
+            Vector3 baseRendererPos,
+            Quaternion baseRendererRot,
+            Vector3 baseRendererScale,
+            Transform originTransform,
+            Vector3 baseOriginPos,
+            Quaternion baseOriginRot,
+            Vector3 baseOriginScale,
+            FakeGraphRendererComponent renderer)
+        {
+            var drawCountBefore = renderer.DrawCallCount;
+            var initialZoom = _controller.ArZoomScale;
+
+            // Start finger 0, then finger 1 -> enters pinch, pauses rotation
+            DispatchTouchDown(surface, 0, new Vector2(100f, 150f));
+            Assert.That(_controller.IsDraggingArModel, Is.True);
+            DispatchTouchDown(surface, 1, new Vector2(200f, 150f));
+            Assert.That(_controller.IsPinchingArModel, Is.True);
+            Assert.That(_controller.IsDraggingArModel, Is.False);
+
+            // Spread 2x (distance 100 -> 200) -> zooms in to 2x (clamped <= 2.5)
+            DispatchTouchMove(surface, 1, new Vector2(300f, 150f));
+            var expectedSpreadZoom = Mathf.Clamp(initialZoom * 2f, 0.5f, 2.5f);
+            Assert.That(_controller.ArZoomScale, Is.EqualTo(expectedSpreadZoom).Within(0.01f));
+            Assert.That(Vector3.Distance(rendererTransform.localScale, baseRendererScale * _controller.ArZoomScale), Is.LessThan(0.001f));
+            Assert.That(rendererTransform.localPosition, Is.EqualTo(baseRendererPos));
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRot), Is.LessThan(0.001f));
+
+            // Extreme spread clamps at 2.5
+            DispatchTouchMove(surface, 1, new Vector2(900f, 150f));
+            Assert.That(_controller.ArZoomScale, Is.EqualTo(2.5f).Within(0.001f));
+
+            // Pinch very close clamps at 0.5
+            DispatchTouchMove(surface, 1, new Vector2(115f, 150f));
+            Assert.That(_controller.ArZoomScale, Is.EqualTo(0.5f).Within(0.001f));
+
+            // Spread to ~1.5x initial distance and lift finger 0 -> exits pinch, keeps zoom, reanchors 1-finger drag without jump
+            DispatchTouchMove(surface, 1, new Vector2(175f, 150f));
+            var zoomBeforeRelease = _controller.ArZoomScale;
+            var rotBeforeRelease = rendererTransform.localRotation;
+            DispatchTouchUp(surface, 0, new Vector2(100f, 150f));
+            Assert.That(_controller.IsPinchingArModel, Is.False);
+            Assert.That(_controller.IsDraggingArModel, Is.True);
+            Assert.That(_controller.ArZoomScale, Is.EqualTo(zoomBeforeRelease).Within(0.001f));
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, rotBeforeRelease), Is.LessThan(0.001f));
+
+            // Moving remaining finger 1 rotates normally while preserving zoom
+            DispatchTouchMove(surface, 1, new Vector2(235f, 150f));
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRot), Is.GreaterThan(1f));
+            Assert.That(_controller.ArZoomScale, Is.EqualTo(zoomBeforeRelease).Within(0.001f));
+
+            // Lift finger 1 -> rotation returns to base pose, zoom scale stays preserved
+            DispatchTouchUp(surface, 1, new Vector2(235f, 150f));
+            _controller.StepDragReturn(0.5f);
+            Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRot), Is.LessThan(0.001f));
+            Assert.That(_controller.ArZoomScale, Is.EqualTo(zoomBeforeRelease).Within(0.001f));
+            Assert.That(Vector3.Distance(rendererTransform.localScale, baseRendererScale * zoomBeforeRelease), Is.LessThan(0.001f));
+
+            // OriginTransform and DrawCallCount remain completely untouched
+            Assert.That(originTransform.localPosition, Is.EqualTo(baseOriginPos));
+            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRot));
+            Assert.That(originTransform.localScale, Is.EqualTo(baseOriginScale));
+            Assert.That(renderer.DrawCallCount, Is.EqualTo(drawCountBefore));
+        }
+
+        private static void DispatchTouchDown(VisualElement target, int fingerId, Vector2 position)
+        {
+            var touch = new Touch { fingerId = fingerId, position = position, phase = TouchPhase.Began };
+            using var evt = PointerDownEvent.GetPooled(touch);
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private static void DispatchTouchMove(VisualElement target, int fingerId, Vector2 position)
+        {
+            var touch = new Touch { fingerId = fingerId, position = position, phase = TouchPhase.Moved };
+            using var evt = PointerMoveEvent.GetPooled(touch);
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private static void DispatchTouchUp(VisualElement target, int fingerId, Vector2 position)
+        {
+            var touch = new Touch { fingerId = fingerId, position = position, phase = TouchPhase.Ended };
+            using var evt = PointerUpEvent.GetPooled(touch);
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private static void DispatchWheel(VisualElement target, float deltaY)
+        {
+            using var evt = WheelEvent.GetPooled(new Event
+            {
+                type = EventType.ScrollWheel,
+                delta = new Vector2(0f, deltaY)
+            });
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private static void DispatchPointerCancel(VisualElement target, Vector2 position)
+        {
+            using var evt = PointerCancelEvent.GetPooled(new Event
+            {
+                type = EventType.MouseUp,
+                mousePosition = position,
+                button = 0
+            });
+            evt.target = target;
+            target.SendEvent(evt);
+        }
+
+        private sealed class FakeTransformTargetOrigin : ITargetOrigin
+        {
+            public FakeTransformTargetOrigin(Transform originTransform)
+            {
+                OriginTransform = originTransform;
+            }
+
+            public string TargetId { get; set; } = "test_target";
+            public Transform OriginTransform { get; }
+            public bool IsTracked { get; set; }
+        }
+
+        private sealed class FakeGraphRendererComponent : MonoBehaviour, IGraphRenderer
+        {
+            public readonly Dictionary<GraphLayer, bool> Layers = new Dictionary<GraphLayer, bool>();
+            public int DrawCallCount { get; private set; }
+            public int DiskCount { get; private set; } = 4;
+            public float SliceX { get; private set; }
+            public float SliceRadius => 1f;
+            public float SliceInnerRadius => 0f;
+            public float RotationAngle { get; private set; }
+
+            public string Draw(string expression, float a, float b, Transform parent)
+            {
+                DrawCallCount++;
+                return null;
+            }
+
+            public string Draw(string upperExpression, string lowerExpression, float a, float b, Transform parent)
+            {
+                DrawCallCount++;
+                return null;
+            }
+
+            public string UpdateRange(float a, float b) => null;
+            public void SetParameter(string name, float value) { }
+            public string SetDiskCount(int count) { DiskCount = count; return null; }
+            public string SetSlicePosition(float x) { SliceX = x; return null; }
+            public string SetRotationAngle(float degrees) { RotationAngle = degrees; return null; }
+            public void SetLayerVisible(GraphLayer layer, bool visible) { Layers[layer] = visible; }
+            public void Clear() { Layers.Clear(); }
+        }
+
         private static void Submit(VisualElement target)
         {
             using var evt = NavigationSubmitEvent.GetPooled();
@@ -676,6 +1371,7 @@ namespace Grapher.UI.Tests
             public float SliceX { get; private set; }
             public float SliceRadius => 1f;
             public float SliceInnerRadius => 0f;
+            public float RotationAngle { get; private set; }
 
             public string Draw(string expression, float a, float b, Transform parent)
             {
@@ -711,6 +1407,16 @@ namespace Grapher.UI.Tests
             public string SetSlicePosition(float x)
             {
                 SliceX = x;
+                return null;
+            }
+
+            public string SetRotationAngle(float degrees)
+            {
+                if (degrees < 0f || degrees > 360f)
+                {
+                    return "Góc quay phải nằm trong khoảng từ 0° đến 360°.";
+                }
+                RotationAngle = degrees;
                 return null;
             }
 

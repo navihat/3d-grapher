@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <!-- 3D axes -->
-  <path d="M24 10v34M24 44h30M24 44L10 56" stroke="#475569" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 10v34M24 44h30M24 44L10 56" stroke="#334155" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
   <!-- Axis arrowheads -->
-  <path d="M21 14l3-4 3 4M50 41l4 3-4 3M10 51l0 5 5 0" stroke="#475569" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21 14l3-4 3 4M50 41l4 3-4 3M10 51l0 5 5 0" stroke="#334155" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
   <!-- Shaded region / curve above Ox -->
-  <path d="M24 44L44 20L44 44Z" fill="#93C5FD" fill-opacity="0.45"/>
-  <path d="M24 44L44 20" stroke="#1D68B8" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <path d="M24 44L44 20L44 44Z" fill="#93C5FD" fill-opacity="0.42"/>
+  <path d="M24 44L44 20" stroke="#1D6CF2" stroke-width="2.6" fill="none" stroke-linecap="round"/>
   <!-- Rotation loop around Ox -->
-  <ellipse cx="44" cy="44" rx="5.5" ry="12" stroke="#1D68B8" stroke-width="2.2" fill="none"/>
-  <path d="M40.5 34.5l4-2.5l1.5 4.5" stroke="#1D68B8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="44" cy="44" rx="5.5" ry="12" stroke="#1D6CF2" stroke-width="2.4" fill="none"/>
+  <path d="M40.5 34.5l4-2.5l1.5 4.5" stroke="#1D6CF2" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
