@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs>
+    <linearGradient id="skyBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2F8FF"/>
+      <stop offset="55%" stop-color="#E4F0FF"/>
+      <stop offset="100%" stop-color="#D2E6FF"/>
+    </linearGradient>
+    <linearGradient id="waveBack" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#BFDBFE" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.70"/>
+    </linearGradient>
+    <linearGradient id="waveFront" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.62"/>
+    </linearGradient>
+    <linearGradient id="solidGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#1D6CF2" stop-opacity="0.34"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Luminous sky canvas -->
+  <rect x="0" y="0" width="960" height="360" fill="url(#skyBg)"/>
+
+  <!-- Soft ambient geometric halos -->
+  <circle cx="810" cy="70" r="145" fill="#93C5FD" fill-opacity="0.22"/>
+  <circle cx="150" cy="300" r="120" fill="#BFDBFE" fill-opacity="0.26"/>
+
+  <!-- Flowing spatial waves -->
+  <path d="M0 245 C 180 195, 360 285, 580 230 C 740 190, 860 225, 960 205 L 960 360 L 0 360 Z" fill="url(#waveBack)"/>
+  <path d="M0 285 C 210 325, 430 235, 650 278 C 800 305, 890 265, 960 275 L 960 360 L 0 360 Z" fill="url(#waveFront)"/>
+  <path d="M0 250 C 190 205, 370 288, 595 235 C 760 196, 875 230, 960 212" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.65"/>
+
+  <!-- Decorative stacked books (bottom-left) -->
+  <g transform="translate(54, 212)">
+    <!-- Bottom blue book -->
+    <rect x="0" y="64" width="144" height="28" rx="6" fill="#2563EB"/>
+    <rect x="10" y="69" width="122" height="12" rx="3" fill="#EFF6FF"/>
+    <rect x="128" y="64" width="16" height="28" rx="5" fill="#1E40AF"/>
+    <!-- Middle emerald/teal book -->
+    <rect x="14" y="36" width="136" height="26" rx="6" fill="#0EA5E9"/>
+    <rect x="24" y="41" width="114" height="11" rx="3" fill="#F0F9FF"/>
+    <rect x="134" y="36" width="16" height="26" rx="5" fill="#0369A1"/>
+    <!-- Top warm amber book -->
+    <rect x="26" y="10" width="128" height="24" rx="6" fill="#F59E0B"/>
+    <rect x="35" y="15" width="108" height="10" rx="3" fill="#FFFBEB"/>
+    <rect x="138" y="10" width="16" height="24" rx="5" fill="#D97706"/>
+  </g>
+
+  <!-- Decorative 3D AR solid-of-revolution wireframe + coordinate axes (right) -->
+  <g transform="translate(585, 38)">
+    <!-- Subtle AR perspective grid -->
+    <path d="M25 235 L95 190 L345 190 L285 235 Z" fill="#FFFFFF" fill-opacity="0.28" stroke="#60A5FA" stroke-width="1.6" stroke-opacity="0.55"/>
+    <path d="M60 212 L315 212 M165 190 L115 235 M255 190 L205 235" stroke="#60A5FA" stroke-width="1.2" stroke-opacity="0.40" fill="none"/>
+
+    <!-- Coordinate axes -->
+    <path d="M72 225 L72 34 M42 150 L338 150 M72 150 L32 192" stroke="#1E40AF" stroke-width="2.2" stroke-opacity="0.55" fill="none" stroke-linecap="round"/>
+    <path d="M67 42 L72 32 L77 42 M330 145 L340 150 L330 155" stroke="#1E40AF" stroke-width="2.2" stroke-opacity="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Shaded solid of revolution silhouette -->
+    <path d="M72 150 C 122 52, 232 52, 294 150 C 232 248, 122 248, 72 150 Z" fill="url(#solidGrad)"/>
+
+    <!-- Wireframe meridians -->
+    <path d="M72 150 C 122 52, 232 52, 294 150" fill="none" stroke="#1D6CF2" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M72 150 C 122 248, 232 248, 294 150" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-opacity="0.72" stroke-dasharray="6 5"/>
+    <path d="M72 150 C 126 98, 230 98, 294 150" fill="none" stroke="#1D6CF2" stroke-width="1.6" stroke-opacity="0.48"/>
+    <path d="M72 150 C 126 202, 230 202, 294 150" fill="none" stroke="#1D6CF2" stroke-width="1.6" stroke-opacity="0.48"/>
+
+    <!-- Wireframe cross-section ellipses -->
+    <ellipse cx="132" cy="150" rx="18" ry="54" fill="none" stroke="#1D6CF2" stroke-width="1.8" stroke-opacity="0.58"/>
+    <ellipse cx="184" cy="150" rx="22" ry="74" fill="#60A5FA" fill-opacity="0.16" stroke="#1D6CF2" stroke-width="2.4" stroke-opacity="0.88"/>
+    <ellipse cx="238" cy="150" rx="17" ry="50" fill="none" stroke="#1D6CF2" stroke-width="1.8" stroke-opacity="0.58"/>
+
+    <!-- Highlight nodes & geometric sparkles -->
+    <circle cx="72" cy="150" r="4.5" fill="#1D6CF2"/>
+    <circle cx="184" cy="76" r="5" fill="#FFFFFF" stroke="#1D6CF2" stroke-width="2.5"/>
+    <circle cx="294" cy="150" r="4.5" fill="#1D6CF2"/>
+    <circle cx="318" cy="58" r="5" fill="#93C5FD"/>
+    <circle cx="342" cy="94" r="3.5" fill="#60A5FA"/>
+    <circle cx="42" cy="72" r="4" fill="#93C5FD"/>
+  </g>
+</svg>

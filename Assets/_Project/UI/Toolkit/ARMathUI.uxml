@@ -10,11 +10,18 @@
                 <ui:VisualElement class="mock-header">
                     <ui:Label text="Chọn bài học" class="mock-header-title" />
                 </ui:VisualElement>
-                <ui:VisualElement class="template-content lesson-list">
-                    <ui:Label text="KHÁM PHÁ TOÁN HỌC" class="eyebrow" />
-                    <ui:Label text="Chọn một bài để bắt đầu" class="screen-heading" />
+                <ui:ScrollView name="lesson-list-scroll" class="template-content lesson-list">
+                    <ui:VisualElement class="lesson-hero-card">
+                        <ui:VisualElement class="lesson-hero-artwork" picking-mode="Ignore" />
+                        <ui:VisualElement class="lesson-hero-copy" picking-mode="Ignore">
+                            <ui:Label text="KHÁM PHÁ TOÁN HỌC" class="eyebrow" />
+                            <ui:Label text="Chọn một bài để bắt đầu" class="screen-heading" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:Button name="mock-lesson-1" text="" class="lesson-card">
-                        <ui:VisualElement class="lesson-number"><ui:Label text="01" class="lesson-number-text" /></ui:VisualElement>
+                        <ui:VisualElement class="lesson-thumbnail lesson-thumbnail-ws01" picking-mode="Ignore">
+                            <ui:VisualElement class="lesson-number"><ui:Label text="01" class="lesson-number-text" /></ui:VisualElement>
+                        </ui:VisualElement>
                         <ui:VisualElement class="lesson-copy">
                             <ui:Label text="Bài 1" class="lesson-title" />
                             <ui:Label text="Diện tích hình phẳng" class="lesson-description" />
@@ -23,7 +30,9 @@
                         <ui:Label text="›" class="card-chevron" />
                     </ui:Button>
                     <ui:Button name="mock-lesson-2" text="" class="lesson-card">
-                        <ui:VisualElement class="lesson-number lesson-number-muted"><ui:Label text="02" class="lesson-number-text" /></ui:VisualElement>
+                        <ui:VisualElement class="lesson-thumbnail lesson-thumbnail-ws02" picking-mode="Ignore">
+                            <ui:VisualElement class="lesson-number lesson-number-muted"><ui:Label text="02" class="lesson-number-text" /></ui:VisualElement>
+                        </ui:VisualElement>
                         <ui:VisualElement class="lesson-copy">
                             <ui:Label text="Bài 2" class="lesson-title" />
                             <ui:Label text="Thể tích khối tròn xoay" class="lesson-description" />
@@ -32,7 +41,9 @@
                         <ui:Label text="›" class="card-chevron" />
                     </ui:Button>
                     <ui:Button name="mock-lesson-3" text="" class="lesson-card">
-                        <ui:VisualElement class="lesson-number lesson-number-muted"><ui:Label text="03" class="lesson-number-text" /></ui:VisualElement>
+                        <ui:VisualElement class="lesson-thumbnail lesson-thumbnail-ws03" picking-mode="Ignore">
+                            <ui:VisualElement class="lesson-number lesson-number-muted"><ui:Label text="03" class="lesson-number-text" /></ui:VisualElement>
+                        </ui:VisualElement>
                         <ui:VisualElement class="lesson-copy">
                             <ui:Label text="Bài 3" class="lesson-title" />
                             <ui:Label text="Diện tích &amp; thể tích" class="lesson-description" />
@@ -44,7 +55,7 @@
                         <ui:Label text="ⓘ" class="note-icon" />
                         <ui:Label text="Mỗi bài gồm phần dự đoán, quan sát AR và giải thích." class="note-copy" />
                     </ui:VisualElement>
-                </ui:VisualElement>
+                </ui:ScrollView>
                 <ui:VisualElement class="mock-footer">
                     <ui:Button name="mock-start-lesson" text="Bắt đầu bài học" class="mock-primary-button" />
                     <ui:VisualElement class="home-indicator" />
@@ -52,20 +63,21 @@
             </ui:VisualElement>
 
             <!-- 2. Prediction question 1 -->
-            <ui:VisualElement name="screen-predict-1" class="template-screen hidden">
+            <ui:VisualElement name="screen-predict-1" class="template-screen quiz-screen hidden">
+                <ui:VisualElement class="quiz-backdrop" picking-mode="Ignore" />
                 <ui:VisualElement class="mock-header">
                     <ui:Button name="mock-back-predict-1" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="WS-01 · Dự đoán" class="mock-header-title" />
                     <ui:Label text="1/3" class="header-counter" />
                 </ui:VisualElement>
+                <ui:VisualElement class="quiz-progress">
+                    <ui:Button name="mock-p1-q1" text="" class="progress-node progress-node-active"><ui:Label text="1" class="progress-number" /></ui:Button>
+                    <ui:VisualElement class="progress-line" />
+                    <ui:Button name="mock-p1-q2" text="" class="progress-node"><ui:Label text="2" class="progress-number" /></ui:Button>
+                    <ui:VisualElement class="progress-line" />
+                    <ui:Button name="mock-p1-q3" text="" class="progress-node"><ui:Label text="3" class="progress-number" /></ui:Button>
+                </ui:VisualElement>
                 <ui:VisualElement class="template-content quiz-content">
-                    <ui:VisualElement class="quiz-progress">
-                        <ui:Button name="mock-p1-q1" text="" class="progress-node progress-node-active"><ui:Label text="1" class="progress-number" /></ui:Button>
-                        <ui:VisualElement class="progress-line" />
-                        <ui:Button name="mock-p1-q2" text="" class="progress-node"><ui:Label text="2" class="progress-number" /></ui:Button>
-                        <ui:VisualElement class="progress-line" />
-                        <ui:Button name="mock-p1-q3" text="" class="progress-node"><ui:Label text="3" class="progress-number" /></ui:Button>
-                    </ui:VisualElement>
                     <ui:Label text="CÂU HỎI 1" class="eyebrow" />
                     <ui:Label text="Bạn học sinh tính ∫₀²π sin x dx = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?" class="question-text" />
                     <ui:VisualElement class="formula-card">
@@ -117,22 +129,36 @@
             </ui:VisualElement>
 
             <!-- 3. Prediction question 2 -->
-            <ui:VisualElement name="screen-predict-2" class="template-screen hidden">
+            <ui:VisualElement name="screen-predict-2" class="template-screen quiz-screen hidden">
+                <ui:VisualElement class="quiz-backdrop" picking-mode="Ignore" />
                 <ui:VisualElement class="mock-header">
                     <ui:Button name="mock-back-predict-2" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="WS-01 · Dự đoán" class="mock-header-title" />
                     <ui:Label text="2/3" class="header-counter" />
                 </ui:VisualElement>
+                <ui:VisualElement class="quiz-progress">
+                    <ui:Button name="mock-p2-q1" text="" class="progress-node progress-node-done"><ui:Label text="1" class="progress-number" /></ui:Button>
+                    <ui:VisualElement class="progress-line progress-line-done" />
+                    <ui:Button name="mock-p2-q2" text="" class="progress-node progress-node-active"><ui:Label text="2" class="progress-number" /></ui:Button>
+                    <ui:VisualElement class="progress-line" />
+                    <ui:Button name="mock-p2-q3" text="" class="progress-node"><ui:Label text="3" class="progress-number" /></ui:Button>
+                </ui:VisualElement>
                 <ui:VisualElement class="template-content quiz-content">
-                    <ui:VisualElement class="quiz-progress">
-                        <ui:Button name="mock-p2-q1" text="" class="progress-node progress-node-done"><ui:Label text="1" class="progress-number" /></ui:Button>
-                        <ui:VisualElement class="progress-line progress-line-done" />
-                        <ui:Button name="mock-p2-q2" text="" class="progress-node progress-node-active"><ui:Label text="2" class="progress-number" /></ui:Button>
-                        <ui:VisualElement class="progress-line" />
-                        <ui:Button name="mock-p2-q3" text="" class="progress-node"><ui:Label text="3" class="progress-number" /></ui:Button>
-                    </ui:VisualElement>
                     <ui:Label text="CÂU HỎI 2" class="eyebrow" />
                     <ui:Label text="Gọi S₁ là diện tích phần miền nằm phía trên trục hoành. Diện tích S của cả miền bằng bao nhiêu lần S₁?" class="question-text" />
+                    <ui:VisualElement name="ws03-q2-integral-card" class="formula-card hidden">
+                        <ui:VisualElement name="ws03-q2-integral-formula" class="integral-formula-row">
+                            <ui:Label text="V_sai = π" class="integral-expr" />
+                            <ui:VisualElement class="integral-op-group">
+                                <ui:Label text="∫" class="integral-symbol" />
+                                <ui:VisualElement class="integral-limits">
+                                    <ui:Label text="1" class="integral-limit-top" />
+                                    <ui:Label text="0" class="integral-limit-bottom" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Label text="(√x − x²)² dx" class="integral-expr" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:VisualElement class="mini-graph-card">
                         <ui:Label text="y = sin x" class="graph-equation" />
                         <ui:VisualElement name="ws01-sin-plot" class="ws01-sin-plot">
@@ -202,24 +228,37 @@
             </ui:VisualElement>
 
             <!-- 4. Prediction question 3 -->
-            <ui:VisualElement name="screen-predict-3" class="template-screen hidden">
+            <ui:VisualElement name="screen-predict-3" class="template-screen quiz-screen hidden">
+                <ui:VisualElement class="quiz-backdrop" picking-mode="Ignore" />
                 <ui:VisualElement class="mock-header">
                     <ui:Button name="mock-back-predict-3" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="WS-01 · Dự đoán" class="mock-header-title" />
                     <ui:Label text="3/3" class="header-counter" />
                 </ui:VisualElement>
+                <ui:VisualElement class="quiz-progress">
+                    <ui:Button name="mock-p3-q1" text="" class="progress-node progress-node-done"><ui:Label text="1" class="progress-number" /></ui:Button>
+                    <ui:VisualElement class="progress-line progress-line-done" />
+                    <ui:Button name="mock-p3-q2" text="" class="progress-node progress-node-done"><ui:Label text="2" class="progress-number" /></ui:Button>
+                    <ui:VisualElement class="progress-line progress-line-done" />
+                    <ui:Button name="mock-p3-q3" text="" class="progress-node progress-node-active"><ui:Label text="3" class="progress-number" /></ui:Button>
+                </ui:VisualElement>
                 <ui:VisualElement class="template-content quiz-content">
-                    <ui:VisualElement class="quiz-progress">
-                        <ui:Button name="mock-p3-q1" text="" class="progress-node progress-node-done"><ui:Label text="1" class="progress-number" /></ui:Button>
-                        <ui:VisualElement class="progress-line progress-line-done" />
-                        <ui:Button name="mock-p3-q2" text="" class="progress-node progress-node-done"><ui:Label text="2" class="progress-number" /></ui:Button>
-                        <ui:VisualElement class="progress-line progress-line-done" />
-                        <ui:Button name="mock-p3-q3" text="" class="progress-node progress-node-active"><ui:Label text="3" class="progress-number" /></ui:Button>
-                    </ui:VisualElement>
                     <ui:Label text="CÂU HỎI 3" class="eyebrow" />
                     <ui:Label text="Lý do nào giải thích đúng nhất vì sao tích phân bằng 0 nhưng diện tích khác 0?" class="question-text" />
+                    <ui:VisualElement name="ws01-q3-integral-card" class="formula-card">
+                        <ui:VisualElement name="ws01-q3-integral-formula" class="integral-formula-row">
+                            <ui:VisualElement class="integral-op-group">
+                                <ui:Label text="∫" class="integral-symbol" />
+                                <ui:VisualElement class="integral-limits">
+                                    <ui:Label text="2π" class="integral-limit-top" />
+                                    <ui:Label text="0" class="integral-limit-bottom" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Label text="sin x dx = 0,  S ≠ 0" class="integral-expr" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:VisualElement class="answer-list">
-                        <ui:Button name="mock-q3-a" text="" class="answer-option answer-option-tall">
+                        <ui:Button name="mock-q3-a" text="" class="answer-option">
                             <ui:Label text="A" class="answer-letter" />
                             <ui:Label text="Hai phần miền đối xứng qua (π, 0) nên tích phân trái dấu triệt tiêu; diện tích cộng độ lớn cả hai phần." class="answer-text" />
                         </ui:Button>
@@ -231,7 +270,7 @@
                             <ui:Label text="C" class="answer-letter" />
                             <ui:Label text="Tích phân chỉ áp dụng cho nửa chu kỳ [0, π]." class="answer-text" />
                         </ui:Button>
-                        <ui:Button name="mock-q3-d" text="" class="answer-option answer-option-tall">
+                        <ui:Button name="mock-q3-d" text="" class="answer-option">
                             <ui:Label text="D" class="answer-letter" />
                             <ui:Label text="Phần miền phía trên rộng hơn nên bù trừ với phần phía dưới." class="answer-text" />
                         </ui:Button>
@@ -248,7 +287,7 @@
             </ui:VisualElement>
 
             <!-- 5. Scan the matching worksheet -->
-            <ui:VisualElement name="screen-scan-worksheet" class="template-screen ar-screen hidden">
+            <ui:VisualElement name="screen-scan-worksheet" class="template-screen ar-screen post-prediction-screen hidden">
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Button name="mock-back-scan" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="Quét phiếu" class="mock-header-title" />
@@ -273,7 +312,7 @@
             </ui:VisualElement>
 
             <!-- 6. Observe the real graph, then choose its rotation axis -->
-            <ui:VisualElement name="screen-observe-graph" class="template-screen ar-screen hidden">
+            <ui:VisualElement name="screen-observe-graph" class="template-screen ar-screen post-prediction-screen hidden">
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Button name="mock-back-graph" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="Đồ thị &amp; Chọn trục" class="mock-header-title" />
@@ -316,13 +355,14 @@
             </ui:VisualElement>
 
             <!-- 7. Compare the regions in AR -->
-            <ui:VisualElement name="screen-observe-regions" class="template-screen ar-screen hidden">
+            <ui:VisualElement name="screen-observe-regions" class="template-screen ar-screen post-prediction-screen hidden">
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Button name="mock-back-regions" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="Quan sát hai miền" class="mock-header-title" />
                     <ui:Label text="AR" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="observe-viewport region-observe-viewport">
+                    <ui:VisualElement name="regions-ar-drag-surface" class="ar-drag-surface" />
                     <ui:VisualElement class="ar-graph-card">
                         <ui:Label text="y = sin x" class="ar-graph-equation" />
                         <ui:VisualElement name="regions-ws01-plot" class="ws01-sin-plot">
@@ -380,7 +420,7 @@
             </ui:VisualElement>
 
             <!-- 8. Submitted prediction result -->
-            <ui:VisualElement name="screen-result" class="template-screen hidden">
+            <ui:VisualElement name="screen-result" class="template-screen post-prediction-screen hidden">
                 <ui:VisualElement class="mock-header">
                     <ui:Button name="mock-back-result" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="WS-01 · Kết quả" class="mock-header-title" />
@@ -407,7 +447,7 @@
             </ui:VisualElement>
 
             <!-- 9. Review all three answers -->
-            <ui:VisualElement name="screen-answer-details" class="template-screen hidden">
+            <ui:VisualElement name="screen-answer-details" class="template-screen post-prediction-screen hidden">
                 <ui:VisualElement class="mock-header">
                     <ui:Button name="mock-back-details-prev" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="WS-01 · Chi tiết" class="mock-header-title" />
@@ -450,7 +490,6 @@
                     <ui:VisualElement class="explanation-card">
                         <ui:Label text="GHI NHỚ" class="detail-eyebrow" />
                         <ui:Label text="Khi tính diện tích, lấy giá trị tuyệt đối của hàm số. Hãy tự lập tích phân và tính S." class="explanation-copy" />
-                        <ui:Label text="S = ∫₀²π |sin x| dx" class="explanation-formula" />
                     </ui:VisualElement>
                 </ui:ScrollView>
                 <ui:VisualElement class="mock-footer">
@@ -460,13 +499,14 @@
             </ui:VisualElement>
 
             <!-- 10. AR exploration controls -->
-            <ui:VisualElement name="screen-ar-explore" class="template-screen ar-screen hidden">
+            <ui:VisualElement name="screen-ar-explore" class="template-screen ar-screen post-prediction-screen hidden">
                 <ui:VisualElement class="mock-header mock-header-overlay">
                     <ui:Button name="mock-back-explore" text="← Quay lại" class="mock-back-button" />
                     <ui:Label text="Khám phá AR" class="mock-header-title" />
                     <ui:Label text="WS-01" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="explore-viewport">
+                    <ui:VisualElement name="explore-ar-drag-surface" class="ar-drag-surface" />
                     <ui:VisualElement class="explore-graph-card hidden">
                         <ui:Label text="y = sin x" class="ar-graph-equation" />
                         <ui:VisualElement class="ar-graph explore-graph">
