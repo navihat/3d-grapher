@@ -144,8 +144,8 @@ Transform:
   m_GameObject: {fileID: 79555388}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.0203, y: 0.0005, z: -0.0188}
-  m_LocalScale: {x: 0.026, y: 0.026, z: 0.026}
+  m_LocalPosition: {x: -0.021, y: 0.0005, z: -0.0145}
+  m_LocalScale: {x: 0.02, y: 0.02, z: 0.02}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1678902196}
@@ -206,8 +206,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.TargetOrigin
   _targetId: WS-03
   _graphRoot: {fileID: 1082065744}
-  _defaultOriginOffsetMeters: {x: -0.0128, y: -0.0225}
-  _defaultMetersPerUnit: 0.036
+  _defaultOriginOffsetMeters: {x: -0.021, y: -0.0245}
+  _defaultMetersPerUnit: 0.04
   _surfaceLiftMeters: 0.0005
   _applyCalibrationOnAwake: 1
   _loadSavedCalibrationOnAwake: 1
@@ -539,8 +539,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.TargetOrigin
   _targetId: WS-01
   _graphRoot: {fileID: 2093432880}
-  _defaultOriginOffsetMeters: {x: -0.0282, y: -0.00505}
-  _defaultMetersPerUnit: 0.011
+  _defaultOriginOffsetMeters: {x: -0.032, y: -0.005}
+  _defaultMetersPerUnit: 0.01
   _surfaceLiftMeters: 0.0005
   _applyCalibrationOnAwake: 1
   _loadSavedCalibrationOnAwake: 1
@@ -676,8 +676,8 @@ Transform:
   m_GameObject: {fileID: 1082065743}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.0128, y: 0.0005, z: -0.0225}
-  m_LocalScale: {x: 0.036, y: 0.036, z: 0.036}
+  m_LocalPosition: {x: -0.021, y: 0.0005, z: -0.0245}
+  m_LocalScale: {x: 0.04, y: 0.04, z: 0.04}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1796701208}
@@ -738,8 +738,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.TargetOrigin
   _targetId: WS-02
   _graphRoot: {fileID: 79555389}
-  _defaultOriginOffsetMeters: {x: -0.0203, y: -0.0188}
-  _defaultMetersPerUnit: 0.026
+  _defaultOriginOffsetMeters: {x: -0.021, y: -0.0145}
+  _defaultMetersPerUnit: 0.02
   _surfaceLiftMeters: 0.0005
   _applyCalibrationOnAwake: 1
   _loadSavedCalibrationOnAwake: 1
@@ -1446,8 +1446,8 @@ Transform:
   m_GameObject: {fileID: 2093432879}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.0282, y: 0.0005, z: -0.00505}
-  m_LocalScale: {x: 0.011, y: 0.011, z: 0.011}
+  m_LocalPosition: {x: -0.032, y: 0.0005, z: -0.005}
+  m_LocalScale: {x: 0.01, y: 0.01, z: 0.01}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 731470727}

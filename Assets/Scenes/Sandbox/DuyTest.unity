@@ -166,6 +166,8 @@ MonoBehaviour:
   _startVisible: 0
   _autoEnableRigWhenOpened: 1
   _autoFollowTrackedMarker: 1
+  _showMiniDistanceHud: 0
+  _hotspotCorner: 0
 --- !u!1 &407767116
 GameObject:
   m_ObjectHideFlags: 0
@@ -191,8 +193,8 @@ Transform:
   m_GameObject: {fileID: 407767116}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.0128, y: 0.0005, z: -0.0225}
-  m_LocalScale: {x: 0.036, y: 0.036, z: 0.036}
+  m_LocalPosition: {x: -0.021, y: 0.0005, z: -0.0245}
+  m_LocalScale: {x: 0.04, y: 0.04, z: 0.04}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1053010835}
@@ -301,8 +303,8 @@ Transform:
   m_GameObject: {fileID: 719571299}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.0203, y: 0.0005, z: -0.0188}
-  m_LocalScale: {x: 0.026, y: 0.026, z: 0.026}
+  m_LocalPosition: {x: -0.021, y: 0.0005, z: -0.0145}
+  m_LocalScale: {x: 0.02, y: 0.02, z: 0.02}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 461538930}
@@ -411,7 +413,7 @@ GameObject:
   - component: {fileID: 885786625}
   - component: {fileID: 885786624}
   - component: {fileID: 885786623}
-  - component: {fileID: 885786622}
+  - component: {fileID: 885786628}
   m_Layer: 0
   m_Name: WS02
   m_TagString: Untagged
@@ -419,25 +421,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &885786622
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 885786621}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 1778676317, guid: 8a9a760f95896c34689febc965510927, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Vuforia.Unity.Engine.dll::Vuforia.ImageTargetPreview
-  mObserverBehaviour: {fileID: 885786626}
-  mHiddenRoot: {fileID: 0}
-  mTargetName: ws-02
-  mDatasetName: Vuforia/3D_Grapher.xml
-  mCastedBehaviour: {fileID: 885786626}
-  mMeshFilter: {fileID: 0}
-  mMeshRenderer: {fileID: 0}
 --- !u!114 &885786623
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -472,8 +455,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.TargetOrigin
   _targetId: WS-02
   _graphRoot: {fileID: 719571300}
-  _defaultOriginOffsetMeters: {x: -0.0203, y: -0.0188}
-  _defaultMetersPerUnit: 0.026
+  _defaultOriginOffsetMeters: {x: -0.021, y: -0.0145}
+  _defaultMetersPerUnit: 0.02
   _surfaceLiftMeters: 0.0005
   _applyCalibrationOnAwake: 1
   _loadSavedCalibrationOnAwake: 1
@@ -539,7 +522,7 @@ MonoBehaviour:
   RuntimeCollider: 0
   mTrackableName: ws-02
   mInitializedInEditor: 1
-  mDataSetPath: Vuforia/3D_Grapher.xml
+  mDataSetPath: Vuforia/3D_Grapher_final.xml
   mAspectRatio: 0.74976665
   mImageTargetType: 0
   mWidth: 0.18
@@ -548,7 +531,7 @@ MonoBehaviour:
   mMotionHint: 1
   mTrackingOptimization: 0
   mTrackingOptimizationNeedsUpgrade: 0
-  mPreview: {fileID: 885786622}
+  mPreview: {fileID: 885786628}
 --- !u!4 &885786627
 Transform:
   m_ObjectHideFlags: 0
@@ -566,6 +549,25 @@ Transform:
   - {fileID: 1107802140}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &885786628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 885786621}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1778676317, guid: 8a9a760f95896c34689febc965510927, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Vuforia.Unity.Engine.dll::Vuforia.ImageTargetPreview
+  mObserverBehaviour: {fileID: 885786626}
+  mHiddenRoot: {fileID: 0}
+  mTargetName: ws-02
+  mDatasetName: Vuforia/3D_Grapher_final.xml
+  mCastedBehaviour: {fileID: 885786626}
+  mMeshFilter: {fileID: 0}
+  mMeshRenderer: {fileID: 0}
 --- !u!1 &997375980
 GameObject:
   m_ObjectHideFlags: 0
@@ -837,7 +839,7 @@ GameObject:
   - component: {fileID: 1257933186}
   - component: {fileID: 1257933185}
   - component: {fileID: 1257933184}
-  - component: {fileID: 1257933183}
+  - component: {fileID: 1257933189}
   m_Layer: 0
   m_Name: WS03
   m_TagString: Untagged
@@ -845,25 +847,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1257933183
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1257933182}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 1778676317, guid: 8a9a760f95896c34689febc965510927, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Vuforia.Unity.Engine.dll::Vuforia.ImageTargetPreview
-  mObserverBehaviour: {fileID: 1257933187}
-  mHiddenRoot: {fileID: 0}
-  mTargetName: ws-03
-  mDatasetName: Vuforia/3D_Grapher.xml
-  mCastedBehaviour: {fileID: 1257933187}
-  mMeshFilter: {fileID: 0}
-  mMeshRenderer: {fileID: 0}
 --- !u!114 &1257933184
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -898,8 +881,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.TargetOrigin
   _targetId: WS-03
   _graphRoot: {fileID: 407767117}
-  _defaultOriginOffsetMeters: {x: -0.0128, y: -0.0225}
-  _defaultMetersPerUnit: 0.036
+  _defaultOriginOffsetMeters: {x: -0.021, y: -0.0245}
+  _defaultMetersPerUnit: 0.04
   _surfaceLiftMeters: 0.0005
   _applyCalibrationOnAwake: 1
   _loadSavedCalibrationOnAwake: 1
@@ -965,7 +948,7 @@ MonoBehaviour:
   RuntimeCollider: 0
   mTrackableName: ws-03
   mInitializedInEditor: 1
-  mDataSetPath: Vuforia/3D_Grapher.xml
+  mDataSetPath: Vuforia/3D_Grapher_final.xml
   mAspectRatio: 0.74976665
   mImageTargetType: 0
   mWidth: 0.18
@@ -974,7 +957,7 @@ MonoBehaviour:
   mMotionHint: 1
   mTrackingOptimization: 0
   mTrackingOptimizationNeedsUpgrade: 0
-  mPreview: {fileID: 1257933183}
+  mPreview: {fileID: 1257933189}
 --- !u!4 &1257933188
 Transform:
   m_ObjectHideFlags: 0
@@ -992,6 +975,25 @@ Transform:
   - {fileID: 997375981}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1257933189
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1257933182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1778676317, guid: 8a9a760f95896c34689febc965510927, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Vuforia.Unity.Engine.dll::Vuforia.ImageTargetPreview
+  mObserverBehaviour: {fileID: 1257933187}
+  mHiddenRoot: {fileID: 0}
+  mTargetName: ws-03
+  mDatasetName: Vuforia/3D_Grapher_final.xml
+  mCastedBehaviour: {fileID: 1257933187}
+  mMeshFilter: {fileID: 0}
+  mMeshRenderer: {fileID: 0}
 --- !u!1 &1267962655
 GameObject:
   m_ObjectHideFlags: 0
@@ -1005,7 +1007,7 @@ GameObject:
   - component: {fileID: 1267962659}
   - component: {fileID: 1267962658}
   - component: {fileID: 1267962657}
-  - component: {fileID: 1267962656}
+  - component: {fileID: 1267962662}
   m_Layer: 0
   m_Name: WS01
   m_TagString: Untagged
@@ -1013,25 +1015,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1267962656
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1267962655}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 1778676317, guid: 8a9a760f95896c34689febc965510927, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Vuforia.Unity.Engine.dll::Vuforia.ImageTargetPreview
-  mObserverBehaviour: {fileID: 1267962660}
-  mHiddenRoot: {fileID: 0}
-  mTargetName: ws-01
-  mDatasetName: Vuforia/3D_Grapher.xml
-  mCastedBehaviour: {fileID: 1267962660}
-  mMeshFilter: {fileID: 0}
-  mMeshRenderer: {fileID: 0}
 --- !u!114 &1267962657
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1066,8 +1049,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Grapher.Tracking::Grapher.Tracking.TargetOrigin
   _targetId: WS-01
   _graphRoot: {fileID: 1492326800}
-  _defaultOriginOffsetMeters: {x: -0.0282, y: -0.00505}
-  _defaultMetersPerUnit: 0.011
+  _defaultOriginOffsetMeters: {x: -0.032, y: -0.005}
+  _defaultMetersPerUnit: 0.01
   _surfaceLiftMeters: 0.0005
   _applyCalibrationOnAwake: 1
   _loadSavedCalibrationOnAwake: 1
@@ -1133,7 +1116,7 @@ MonoBehaviour:
   RuntimeCollider: 0
   mTrackableName: ws-01
   mInitializedInEditor: 1
-  mDataSetPath: Vuforia/3D_Grapher.xml
+  mDataSetPath: Vuforia/3D_Grapher_final.xml
   mAspectRatio: 0.74976665
   mImageTargetType: 0
   mWidth: 0.18
@@ -1142,7 +1125,7 @@ MonoBehaviour:
   mMotionHint: 1
   mTrackingOptimization: 0
   mTrackingOptimizationNeedsUpgrade: 0
-  mPreview: {fileID: 1267962656}
+  mPreview: {fileID: 1267962662}
 --- !u!4 &1267962661
 Transform:
   m_ObjectHideFlags: 0
@@ -1160,6 +1143,25 @@ Transform:
   - {fileID: 825242305}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1267962662
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1267962655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1778676317, guid: 8a9a760f95896c34689febc965510927, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Vuforia.Unity.Engine.dll::Vuforia.ImageTargetPreview
+  mObserverBehaviour: {fileID: 1267962660}
+  mHiddenRoot: {fileID: 0}
+  mTargetName: ws-01
+  mDatasetName: Vuforia/3D_Grapher_final.xml
+  mCastedBehaviour: {fileID: 1267962660}
+  mMeshFilter: {fileID: 0}
+  mMeshRenderer: {fileID: 0}
 --- !u!1 &1492326799
 GameObject:
   m_ObjectHideFlags: 0
@@ -1185,8 +1187,8 @@ Transform:
   m_GameObject: {fileID: 1492326799}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.0282, y: 0.0005, z: -0.00505}
-  m_LocalScale: {x: 0.011, y: 0.011, z: 0.011}
+  m_LocalPosition: {x: -0.032, y: 0.0005, z: -0.005}
+  m_LocalScale: {x: 0.01, y: 0.01, z: 0.01}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1958400830}
