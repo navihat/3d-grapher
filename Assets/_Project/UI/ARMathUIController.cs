@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using Grapher.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -52,7 +55,7 @@ namespace Grapher.UI
                 B = 6.283185f,
                 QuestionTexts = new[]
                 {
-                    "Bạn học sinh tính ∫₀²π sin x dx = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?",
+                    "Bạn học sinh tính ∫₀²π sin x dx = [−cos x]₀²π = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?",
                     "Gọi S₁ là diện tích phần miền nằm trên trục Ox. Diện tích S của cả miền bằng bao nhiêu?",
                     "Trên [0, 2π], hai phần đồ thị đối xứng qua (π, 0) làm ∫₀²π sin x dx = 0, nhưng diện tích S ≠ 0 vì:"
                 },
@@ -242,6 +245,7 @@ namespace Grapher.UI
         private const string DetailStatusCorrectClass = "detail-result-status--correct";
         private const string DetailStatusIncorrectClass = "detail-result-status--incorrect";
         private const string FlowAxisSelectedClass = "axis-preview-card--selected";
+        private const string LessonCompletionPrefsPrefix = "Grapher.UI.LessonCompleted.";
         private const string Ws01TargetId = "WS-01";
         private const string Ws02TargetId = "WS-02";
         private const string Ws03TargetId = "WS-03";
@@ -258,6 +262,8 @@ namespace Grapher.UI
         private const float MaxArZoomScale = 2.5f;
         private const float MinPinchDistancePixels = 10f;
         private const float WheelZoomSensitivity = 0.08f;
+        private const float ArTapMovementThreshold = 10f;
+        private const float HotspotHitRadius = 64f;
         private const float MaxCanvasDragDegrees = 35f;
         private const float DragReturnDurationSeconds = 0.32f;
 
@@ -343,6 +349,11 @@ namespace Grapher.UI
         private Button _lesson1Button;
         private Button _lesson2Button;
         private Button _lesson3Button;
+        private Label[] _lessonCompletionBadges;
+        private Button _clearProgressButton;
+        private Button _confirmClearProgressButton;
+        private Button _cancelClearProgressButton;
+        private VisualElement _clearProgressDialog;
         private Label _flowScanStatus;
         private Button _flowAxisOxButton;
         private Button _flowAxisOyButton;
@@ -372,9 +383,11 @@ namespace Grapher.UI
         private bool _hasGraphBasePose;
         private bool _isArDragging;
         private bool _isArReturning;
+        private bool _arTapCandidate;
         private int _activeArPointerId = -1;
         private VisualElement _activeArDragSurface;
         private Vector2 _arDragStartPointerPosition;
+        private Vector2 _arTapStartPosition;
         private float _arDragStartYaw;
         private float _arDragStartPitch;
         private float _dragYawDegrees;
@@ -630,6 +643,9 @@ namespace Grapher.UI
             if (_lesson1Button != null) _lesson1Button.clicked -= HandleLesson1Selected;
             if (_lesson2Button != null) _lesson2Button.clicked -= HandleLesson2Selected;
             if (_lesson3Button != null) _lesson3Button.clicked -= HandleLesson3Selected;
+            if (_clearProgressButton != null) _clearProgressButton.clicked -= HandleClearProgressRequested;
+            if (_confirmClearProgressButton != null) _confirmClearProgressButton.clicked -= HandleClearProgressConfirmed;
+            if (_cancelClearProgressButton != null) _cancelClearProgressButton.clicked -= HandleClearProgressCancelled;
             if (_flowAxisOxButton != null) _flowAxisOxButton.clicked -= HandleFlowAxisOxClicked;
             if (_exploreTabAreaButton != null) _exploreTabAreaButton.clicked -= HandleExploreAreaClicked;
             if (_exploreTabGraphButton != null) _exploreTabGraphButton.clicked -= HandleExploreGraphClicked;
@@ -717,6 +733,11 @@ namespace Grapher.UI
             _lesson1Button = null;
             _lesson2Button = null;
             _lesson3Button = null;
+            _lessonCompletionBadges = null;
+            _clearProgressButton = null;
+            _confirmClearProgressButton = null;
+            _cancelClearProgressButton = null;
+            _clearProgressDialog = null;
             _flowScanStatus = null;
             _flowAxisOxButton = null;
             _flowAxisOyButton = null;
@@ -769,6 +790,7 @@ namespace Grapher.UI
 
             ClearFeedback();
             SetPopoverMenuOpen(false);
+            SetElementVisible(_clearProgressDialog, false);
             UpdateAxisCardsUI();
             UpdateDiskCountUI();
             UpdateViewModeUI();
@@ -966,6 +988,7 @@ namespace Grapher.UI
             }
 
             _feedbackText.text = message;
+            _feedbackBanner.EnableInClassList("feedback-banner--info", !isWarning);
             SetElementVisible(_feedbackBanner, true);
         }
 
@@ -976,6 +999,7 @@ namespace Grapher.UI
                 _feedbackText.text = string.Empty;
             }
 
+            _feedbackBanner?.RemoveFromClassList("feedback-banner--info");
             SetElementVisible(_feedbackBanner, false);
         }
 
@@ -1050,7 +1074,7 @@ namespace Grapher.UI
 
             if (!HasSelectedLesson)
             {
-                ShowFeedback("Hãy chọn bài học trước khi quét phiếu.");
+                ShowFeedback("Hãy chọn bài tập trước khi quét phiếu.");
                 return;
             }
 
@@ -1147,6 +1171,7 @@ namespace Grapher.UI
                     "mock-finish-prediction" => HandleFinishPrediction,
                     "mock-scan-continue" => HandleFlowScanContinue,
                     "mock-next-observe" => HandleFlowAxisContinue,
+                    "mock-explore-ar" => HandleExploreArEntered,
                     _ => () => ShowFlowScreen(destinationIndex)
                 };
                 _flowNavigationButtons[i].clicked += _flowNavigationCallbacks[i];
@@ -1237,6 +1262,20 @@ namespace Grapher.UI
             _lesson1Button = RequireFlowElement<Button>("mock-lesson-1");
             _lesson2Button = RequireFlowElement<Button>("mock-lesson-2");
             _lesson3Button = RequireFlowElement<Button>("mock-lesson-3");
+            _lessonCompletionBadges = new[]
+            {
+                RequireFlowElement<Label>("lesson-1-completion"),
+                RequireFlowElement<Label>("lesson-2-completion"),
+                RequireFlowElement<Label>("lesson-3-completion")
+            };
+            RefreshLessonCompletionBadges();
+            _clearProgressButton = RequireFlowElement<Button>("mock-clear-progress");
+            _clearProgressDialog = RequireFlowElement<VisualElement>("clear-progress-dialog");
+            _confirmClearProgressButton = RequireFlowElement<Button>("mock-confirm-clear-progress");
+            _cancelClearProgressButton = RequireFlowElement<Button>("mock-cancel-clear-progress");
+            _clearProgressButton.clicked += HandleClearProgressRequested;
+            _confirmClearProgressButton.clicked += HandleClearProgressConfirmed;
+            _cancelClearProgressButton.clicked += HandleClearProgressCancelled;
             _flowScanStatus = RequireFlowElement<Label>("scan-status-text");
             _lesson1Button.clicked += HandleLesson1Selected;
             _lesson2Button.clicked += HandleLesson2Selected;
@@ -1860,6 +1899,21 @@ namespace Grapher.UI
 
                 var questionLabel = predictScreen.Q<Label>(className: "question-text");
                 if (questionLabel != null) questionLabel.text = lesson.QuestionTexts[i];
+                var isWs01Lesson = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
+                var useFormattedQuestionPrompt = i == 0 && isWs01Lesson;
+                var useFormattedQuestion3Prompt = i == 2 && isWs01Lesson;
+                SetClass(
+                    questionLabel,
+                    HiddenClass,
+                    useFormattedQuestionPrompt || useFormattedQuestion3Prompt);
+                SetClass(
+                    predictScreen.Q<VisualElement>("ws01-q1-formatted-prompt"),
+                    HiddenClass,
+                    !useFormattedQuestionPrompt);
+                SetClass(
+                    predictScreen.Q<VisualElement>("ws01-q3-formatted-prompt"),
+                    HiddenClass,
+                    !useFormattedQuestion3Prompt);
 
                 var integralFormula = predictScreen.Q<VisualElement>("ws01-integral-formula");
                 var formulaText = predictScreen.Q<Label>(className: "formula-text");
@@ -1955,9 +2009,11 @@ namespace Grapher.UI
                 if (equationMain != null) equationMain.text = lesson.ObserveGraphTitle;
                 var formulaTitle = graphScreen.Q<Label>(className: "graph-formula-title");
                 if (formulaTitle != null) formulaTitle.text = lesson.ObserveGraphTitle;
-                var domainLabel = graphScreen.Q<Label>(className: "graph-domain-text");
+                var domainLabel = graphScreen.Q<Label>(className: "equation-domain")
+                    ?? graphScreen.Q<Label>(className: "graph-domain-text");
                 if (domainLabel != null) domainLabel.text = lesson.ObserveGraphDomain;
-                var noteLabel = graphScreen.Q<Label>(className: "note-copy");
+                var noteLabel = graphScreen.Q<Label>(className: "observe-hint-copy")
+                    ?? graphScreen.Q<Label>(className: "note-copy");
                 if (noteLabel != null) noteLabel.text = lesson.ObserveGraphNote;
             }
 
@@ -2040,7 +2096,7 @@ namespace Grapher.UI
         {
             if (!HasSelectedLesson)
             {
-                ShowFeedback("Hãy chọn bài học trước khi bắt đầu.");
+                ShowFeedback("Hãy chọn bài tập trước khi bắt đầu.");
                 return;
             }
 
@@ -2083,6 +2139,79 @@ namespace Grapher.UI
             }
 
             ShowFlowScreen(FlowRegionsScreenIndex);
+        }
+
+        private void HandleExploreArEntered()
+        {
+            ShowFlowScreen(FlowExploreScreenIndex);
+            if (_currentFlowScreenIndex == FlowExploreScreenIndex)
+            {
+                MarkCurrentLessonCompleted();
+            }
+        }
+
+        private void MarkCurrentLessonCompleted()
+        {
+            if (_currentLesson == null)
+            {
+                Debug.LogError("Không thể đánh dấu hoàn thành khi chưa chọn bài tập.", this);
+                return;
+            }
+
+            var lessonIndex = Array.IndexOf(Lessons, _currentLesson);
+            if (lessonIndex < 0 || _lessonCompletionBadges == null || lessonIndex >= _lessonCompletionBadges.Length)
+            {
+                Debug.LogError($"Không thể cập nhật trạng thái hoàn thành của {_currentLesson.TargetId}.", this);
+                return;
+            }
+
+            var prefsKey = LessonCompletionPrefsPrefix + _currentLesson.TargetId;
+            if (PlayerPrefs.GetInt(prefsKey, 0) != 1)
+            {
+                PlayerPrefs.SetInt(prefsKey, 1);
+                PlayerPrefs.Save();
+            }
+
+            SetElementVisible(_lessonCompletionBadges[lessonIndex], true);
+        }
+
+        private void RefreshLessonCompletionBadges()
+        {
+            if (_lessonCompletionBadges == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < _lessonCompletionBadges.Length && i < Lessons.Length; i++)
+            {
+                var prefsKey = LessonCompletionPrefsPrefix + Lessons[i].TargetId;
+                SetElementVisible(_lessonCompletionBadges[i], PlayerPrefs.GetInt(prefsKey, 0) == 1);
+            }
+        }
+
+        private void HandleClearProgressRequested()
+        {
+            ButtonFeedbackRequested?.Invoke();
+            SetElementVisible(_clearProgressDialog, true);
+        }
+
+        private void HandleClearProgressCancelled()
+        {
+            ButtonFeedbackRequested?.Invoke();
+            SetElementVisible(_clearProgressDialog, false);
+        }
+
+        private void HandleClearProgressConfirmed()
+        {
+            ButtonFeedbackRequested?.Invoke();
+            for (var i = 0; i < Lessons.Length; i++)
+            {
+                PlayerPrefs.DeleteKey(LessonCompletionPrefsPrefix + Lessons[i].TargetId);
+            }
+
+            PlayerPrefs.Save();
+            RefreshLessonCompletionBadges();
+            SetElementVisible(_clearProgressDialog, false);
         }
 
         private void HandleExploreAreaClicked() => SelectExploreMode(0);
@@ -2853,10 +2982,12 @@ namespace Grapher.UI
                 _isArDragging = true;
                 _isArPinching = false;
                 _isArReturning = false;
+                _arTapCandidate = true;
                 _activeArPointerId = evt.pointerId;
                 _arPointerPosition = pointerPos;
                 _activeArDragSurface = surface;
                 _arDragStartPointerPosition = pointerPos;
+                _arTapStartPosition = pointerPos;
                 _arDragStartYaw = _dragYawDegrees;
                 _arDragStartPitch = _dragPitchDegrees;
                 surface.CapturePointer(evt.pointerId);
@@ -2868,6 +2999,7 @@ namespace Grapher.UI
             {
                 _isArDragging = false;
                 _isArReturning = false;
+                _arTapCandidate = false;
                 _secondaryArPointerId = evt.pointerId;
                 _secondaryArPointerPosition = pointerPos;
                 _isArPinching = true;
@@ -2887,6 +3019,7 @@ namespace Grapher.UI
 
             if (_isArPinching)
             {
+                _arTapCandidate = false;
                 var pos = new Vector2(evt.position.x, evt.position.y);
                 if (evt.pointerId == _activeArPointerId)
                 {
@@ -2922,6 +3055,12 @@ namespace Grapher.UI
             if (!_isArDragging || evt.pointerId != _activeArPointerId) return;
 
             _arPointerPosition = new Vector2(evt.position.x, evt.position.y);
+            if ((_arPointerPosition - _arTapStartPosition).sqrMagnitude
+                > ArTapMovementThreshold * ArTapMovementThreshold)
+            {
+                _arTapCandidate = false;
+            }
+
             var deltaX = _arPointerPosition.x - _arDragStartPointerPosition.x;
             var deltaY = _arPointerPosition.y - _arDragStartPointerPosition.y;
             _dragYawDegrees = Mathf.Clamp(
@@ -2940,6 +3079,17 @@ namespace Grapher.UI
         private void HandleArPointerUp(PointerUpEvent evt)
         {
             if (evt == null) return;
+            var pointerPosition = new Vector2(evt.position.x, evt.position.y);
+            if (_arTapCandidate
+                && !_isArPinching
+                && evt.pointerId == _activeArPointerId
+                && evt.currentTarget == _activeArDragSurface
+                && (pointerPosition - _arTapStartPosition).sqrMagnitude
+                    <= ArTapMovementThreshold * ArTapMovementThreshold)
+            {
+                ShowHotspotAt(pointerPosition);
+            }
+
             if (HandleArPointerEnded(evt.pointerId, evt.currentTarget as VisualElement))
             {
                 evt.StopPropagation();
@@ -2973,6 +3123,7 @@ namespace Grapher.UI
                 return false;
             }
 
+            _arTapCandidate = false;
             var surface = _activeArDragSurface;
             if (_isArPinching)
             {
@@ -3019,11 +3170,614 @@ namespace Grapher.UI
             evt.StopPropagation();
         }
 
+        private void ShowHotspotAt(Vector2 panelPosition)
+        {
+            if (_root?.panel == null)
+            {
+                return;
+            }
+
+            if (!(_graphRenderer is IHotspotProvider provider))
+            {
+                Debug.LogError("GraphRenderer chưa cung cấp dữ liệu hotspot.", this);
+                return;
+            }
+
+            if (provider.Space == null)
+            {
+                Debug.LogError("Không thể xác định vị trí hotspot vì GraphRenderer chưa có không gian tọa độ.", this);
+                return;
+            }
+
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                Debug.LogError("Không thể hiện thông tin điểm chạm vì không tìm thấy camera chính.", this);
+                return;
+            }
+
+            var bestDistanceSquared = HotspotHitRadius * HotspotHitRadius;
+            var closestHotspot = default(HotspotInfo);
+            var hasClosestHotspot = false;
+            IReadOnlyList<HotspotInfo> hotspots = provider.GetHotspots();
+            if (hotspots == null)
+            {
+                Debug.LogError("GraphRenderer trả về danh sách hotspot rỗng.", this);
+                return;
+            }
+
+            foreach (var hotspot in hotspots)
+            {
+                var worldPosition = provider.Space.TransformPoint(hotspot.LocalPosition);
+                var projectedPosition = camera.WorldToScreenPoint(worldPosition);
+                if (projectedPosition.z <= 0f)
+                {
+                    continue;
+                }
+
+                var hotspotPanelPosition = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel,
+                    worldPosition,
+                    camera);
+                var distanceSquared = (hotspotPanelPosition - panelPosition).sqrMagnitude;
+                if (distanceSquared > bestDistanceSquared)
+                {
+                    continue;
+                }
+
+                bestDistanceSquared = distanceSquared;
+                closestHotspot = hotspot;
+                hasClosestHotspot = true;
+            }
+
+            if (hasClosestHotspot)
+            {
+                var message = FormatHotspotMessage(closestHotspot);
+                if (!string.IsNullOrEmpty(message))
+                {
+                    ShowFeedback(message, false);
+                }
+            }
+            else if (_feedbackBanner?.ClassListContains("feedback-banner--info") == true)
+            {
+                ClearFeedback();
+            }
+        }
+
+        private static string FormatHotspotMessage(HotspotInfo hotspot)
+        {
+            switch (hotspot.Kind)
+            {
+                case HotspotKind.Curve:
+                    return $"y = {FormatMathExpression(hotspot.Expression)}\n"
+                        + $"{FormatCoordinate("x", hotspot.LocalPosition.x)}, "
+                        + FormatCoordinate("y", hotspot.LocalPosition.z);
+                case HotspotKind.LowerCurve:
+                    return $"Đồ thị dưới: y = {FormatMathExpression(hotspot.Expression)}\n"
+                        + $"{FormatCoordinate("x", hotspot.LocalPosition.x)}, "
+                        + FormatCoordinate("y", hotspot.LocalPosition.z);
+                case HotspotKind.LowerBound:
+                    return $"Cận dưới: a = {FormatMathNumber(hotspot.Value)}";
+                case HotspotKind.UpperBound:
+                    return $"Cận trên: b = {FormatMathNumber(hotspot.Value)}";
+                case HotspotKind.OuterRadius:
+                    return $"Bán kính ngoài: R = {FormatMathNumber(hotspot.Value)}";
+                case HotspotKind.InnerRadius:
+                    return $"Bán kính trong: r = {FormatMathNumber(hotspot.Value)}";
+                default:
+                    return null;
+            }
+        }
+
+        private static string FormatCoordinate(string name, float value)
+        {
+            var isExact = Mathf.Abs(value) < 0.00005f
+                || Mathf.Abs(value * 4f - Mathf.Round(value * 4f)) <= 0.001f
+                || TryFormatPiMultiple(value, out _);
+            return $"{name} {(isExact ? "=" : "≈")} {FormatMathNumber(value)}";
+        }
+
+        private static string FormatMathNumber(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return value.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (Mathf.Abs(value) < 0.00005f)
+            {
+                return "0";
+            }
+
+            if (TryFormatPiMultiple(value, out var piText))
+            {
+                return piText;
+            }
+
+            var text = value.ToString("0.####", CultureInfo.InvariantCulture);
+            if (text == "-0" || text == "0")
+            {
+                return "0";
+            }
+
+            return text.StartsWith("-", StringComparison.Ordinal) ? "−" + text.Substring(1) : text;
+        }
+
+        private static bool TryFormatPiMultiple(float value, out string text)
+        {
+            const float tolerance = 0.001f;
+            var magnitude = Mathf.Abs(value);
+            string positive;
+            if (Mathf.Abs(magnitude - Mathf.PI * 0.25f) <= tolerance)
+            {
+                positive = "π/4";
+            }
+            else if (Mathf.Abs(magnitude - Mathf.PI * 0.5f) <= tolerance)
+            {
+                positive = "π/2";
+            }
+            else if (Mathf.Abs(magnitude - Mathf.PI) <= tolerance)
+            {
+                positive = "π";
+            }
+            else if (Mathf.Abs(magnitude - Mathf.PI * 1.5f) <= tolerance)
+            {
+                positive = "3π/2";
+            }
+            else if (Mathf.Abs(magnitude - Mathf.PI * 2f) <= tolerance)
+            {
+                positive = "2π";
+            }
+            else
+            {
+                text = null;
+                return false;
+            }
+
+            text = value < 0f ? "−" + positive : positive;
+            return true;
+        }
+
+        private static string FormatMathExpression(string expression)
+        {
+            if (string.IsNullOrWhiteSpace(expression))
+            {
+                return string.Empty;
+            }
+
+            return new MathExpressionFormatter(expression).Format();
+        }
+
+        private struct MathPart
+        {
+            public string Text;
+            public bool IsNumber;
+            public bool IsAtomic;
+            public bool IsGrouped;
+            public bool IsNegative;
+            public string PowerKey;
+            public string PowerBaseText;
+            public bool PowerBaseIsAtomic;
+            public bool PowerBaseIsGrouped;
+            public int PowerExponent;
+        }
+
+        private sealed class MathExpressionFormatter
+        {
+            private readonly string _expression;
+            private int _position;
+            private bool _failed;
+
+            public MathExpressionFormatter(string expression)
+            {
+                _expression = expression;
+            }
+
+            public string Format()
+            {
+                var part = ParseAddition();
+                SkipWhitespace();
+                if (_failed || _position != _expression.Length)
+                {
+                    return _expression.Trim();
+                }
+
+                return part.IsNegative ? "−" + part.Text : part.Text;
+            }
+
+            private MathPart ParseAddition()
+            {
+                var first = ParseMultiplication();
+                SkipWhitespace();
+                if (!IsCurrent('+') && !IsCurrent('-'))
+                {
+                    return first;
+                }
+
+                var text = new StringBuilder();
+                text.Append(first.IsNegative ? "−" : string.Empty).Append(first.Text);
+                while (true)
+                {
+                    SkipWhitespace();
+                    if (!IsCurrent('+') && !IsCurrent('-'))
+                    {
+                        break;
+                    }
+
+                    var operation = _expression[_position++];
+                    var next = ParseMultiplication();
+                    var isNegative = next.IsNegative ^ operation == '-';
+                    text.Append(isNegative ? " − " : " + ").Append(next.Text);
+                }
+
+                return Composite(text.ToString());
+            }
+
+            private MathPart ParseMultiplication()
+            {
+                var first = ParseUnary();
+                var factors = new List<MathPart> { first };
+                while (true)
+                {
+                    SkipWhitespace();
+                    if (!IsCurrent('*') || IsCurrent('*', 1))
+                    {
+                        break;
+                    }
+
+                    _position++;
+                    factors.Add(ParseUnary());
+                }
+
+                if (factors.Count == 1)
+                {
+                    return first;
+                }
+
+                var isNegative = false;
+                var numericFactors = new List<MathPart>();
+                var otherFactors = new List<MathPart>();
+                foreach (var factor in factors)
+                {
+                    isNegative ^= factor.IsNegative;
+                    var positiveFactor = factor;
+                    positiveFactor.IsNegative = false;
+                    if (positiveFactor.IsNumber)
+                    {
+                        numericFactors.Add(positiveFactor);
+                    }
+                    else
+                    {
+                        otherFactors.Add(positiveFactor);
+                    }
+                }
+
+                var orderedFactors = new List<MathPart>(factors.Count);
+                orderedFactors.AddRange(numericFactors);
+                orderedFactors.AddRange(otherFactors);
+                var reducedFactors = new List<MathPart>(orderedFactors.Count);
+                foreach (var factor in orderedFactors)
+                {
+                    if (!factor.IsNumber && factor.PowerExponent > 0 && reducedFactors.Count > 0)
+                    {
+                        var previous = reducedFactors[reducedFactors.Count - 1];
+                        if (!previous.IsNumber
+                            && previous.PowerExponent > 0
+                            && string.Equals(previous.PowerKey, factor.PowerKey, StringComparison.Ordinal)
+                            && previous.PowerExponent <= int.MaxValue - factor.PowerExponent)
+                        {
+                            reducedFactors[reducedFactors.Count - 1] =
+                                CreatePoweredPart(previous, previous.PowerExponent + factor.PowerExponent);
+                            continue;
+                        }
+                    }
+
+                    reducedFactors.Add(factor);
+                }
+
+                var text = new StringBuilder();
+                for (var i = 0; i < reducedFactors.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        var previous = reducedFactors[i - 1];
+                        var current = reducedFactors[i];
+                        if (previous.IsNumber && current.IsNumber)
+                        {
+                            text.Append(" × ");
+                        }
+                        else if (!previous.IsAtomic && !previous.IsNumber)
+                        {
+                            text.Append(' ');
+                        }
+                    }
+
+                    text.Append(reducedFactors[i].Text);
+                }
+
+                var product = Composite(text.ToString());
+                product.IsNegative = isNegative;
+                return product;
+            }
+
+            private MathPart ParseUnary()
+            {
+                SkipWhitespace();
+                if (IsCurrent('+'))
+                {
+                    _position++;
+                    return ParseUnary();
+                }
+
+                if (IsCurrent('-'))
+                {
+                    _position++;
+                    var part = ParseUnary();
+                    part.IsNegative = !part.IsNegative;
+                    return part;
+                }
+
+                return ParsePower();
+            }
+
+            private MathPart ParsePower()
+            {
+                var part = ParsePrimary();
+                SkipWhitespace();
+                var powerLength = IsCurrent('*') && IsCurrent('*', 1) ? 2 : IsCurrent('^') ? 1 : 0;
+                if (powerLength == 0)
+                {
+                    return part;
+                }
+
+                _position += powerLength;
+                SkipWhitespace();
+                var exponentStart = _position;
+                while (_position < _expression.Length && char.IsDigit(_expression[_position]))
+                {
+                    _position++;
+                }
+
+                if (exponentStart == _position
+                    || !int.TryParse(_expression.Substring(exponentStart, _position - exponentStart),
+                        NumberStyles.None, CultureInfo.InvariantCulture, out var exponent))
+                {
+                    _failed = true;
+                    return part;
+                }
+
+                return CreatePoweredPart(part, exponent);
+            }
+
+            private MathPart ParsePrimary()
+            {
+                SkipWhitespace();
+                if (_position >= _expression.Length)
+                {
+                    _failed = true;
+                    return Atom(string.Empty, false);
+                }
+
+                if (IsCurrent('('))
+                {
+                    _position++;
+                    var inner = ParseAddition();
+                    SkipWhitespace();
+                    if (!IsCurrent(')'))
+                    {
+                        _failed = true;
+                        return inner;
+                    }
+
+                    _position++;
+                    var innerText = inner.IsNegative ? "−" + inner.Text : inner.Text;
+                    var groupedText = "(" + innerText + ")";
+                    return new MathPart
+                    {
+                        Text = groupedText,
+                        IsGrouped = true,
+                        PowerKey = "group:" + innerText,
+                        PowerBaseText = groupedText,
+                        PowerBaseIsGrouped = true,
+                        PowerExponent = 1
+                    };
+                }
+
+                if (char.IsDigit(_expression[_position]) || IsCurrent('.'))
+                {
+                    return ParseNumber();
+                }
+
+                if (char.IsLetter(_expression[_position]) || IsCurrent('_'))
+                {
+                    return ParseIdentifierOrFunction();
+                }
+
+                _failed = true;
+                return Atom(_expression[_position++].ToString(), false);
+            }
+
+            private MathPart ParseNumber()
+            {
+                var start = _position;
+                var foundDecimalPoint = false;
+                while (_position < _expression.Length)
+                {
+                    var current = _expression[_position];
+                    if (char.IsDigit(current))
+                    {
+                        _position++;
+                    }
+                    else if (current == '.' && !foundDecimalPoint)
+                    {
+                        foundDecimalPoint = true;
+                        _position++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                return Atom(_expression.Substring(start, _position - start), true);
+            }
+
+            private MathPart ParseIdentifierOrFunction()
+            {
+                var start = _position++;
+                while (_position < _expression.Length
+                    && (char.IsLetterOrDigit(_expression[_position]) || IsCurrent('_')))
+                {
+                    _position++;
+                }
+
+                var identifier = _expression.Substring(start, _position - start);
+                SkipWhitespace();
+                if (IsCurrent('('))
+                {
+                    _position++;
+                    var argument = ParseAddition();
+                    SkipWhitespace();
+                    if (!IsCurrent(')'))
+                    {
+                        _failed = true;
+                        return argument;
+                    }
+
+                    _position++;
+                    return Function(identifier, argument);
+                }
+
+                if (string.Equals(identifier, "pi", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Atom("π", false);
+                }
+
+                return Atom(identifier, false);
+            }
+
+            private static MathPart Function(string name, MathPart argument)
+            {
+                var argumentText = argument.IsNegative ? "−" + argument.Text : argument.Text;
+                var isSqrt = string.Equals(name, "sqrt", StringComparison.OrdinalIgnoreCase);
+                var isTrig = string.Equals(name, "sin", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "cos", StringComparison.OrdinalIgnoreCase);
+                var isPositiveAtomic = argument.IsAtomic && !argument.IsNegative;
+                var isPositiveGrouped = argument.IsGrouped && !argument.IsNegative;
+                string text;
+                if (isSqrt)
+                {
+                    text = "√" + (isPositiveAtomic || isPositiveGrouped
+                        ? argumentText
+                        : "(" + argumentText + ")");
+                }
+                else if (isTrig)
+                {
+                    text = name + (isPositiveAtomic
+                        ? " " + argumentText
+                        : isPositiveGrouped
+                            ? argumentText
+                            : "(" + argumentText + ")");
+                }
+                else
+                {
+                    text = name + "(" + argumentText + ")";
+                }
+
+                return new MathPart
+                {
+                    Text = text,
+                    PowerKey = "function:" + name + ":" + argumentText,
+                    PowerBaseText = text,
+                    PowerExponent = 1
+                };
+            }
+
+            private static MathPart CreatePoweredPart(MathPart part, int exponent)
+            {
+                var baseText = part.PowerBaseText ?? part.Text;
+                if (!part.PowerBaseIsAtomic && !part.PowerBaseIsGrouped)
+                {
+                    baseText = "(" + baseText + ")";
+                }
+
+                var exponentText = exponent.ToString(CultureInfo.InvariantCulture);
+                var superscript = new StringBuilder(exponentText.Length);
+                foreach (var digit in exponentText)
+                {
+                    switch (digit)
+                    {
+                        case '0': superscript.Append('⁰'); break;
+                        case '1': superscript.Append('¹'); break;
+                        case '2': superscript.Append('²'); break;
+                        case '3': superscript.Append('³'); break;
+                        case '4': superscript.Append('⁴'); break;
+                        case '5': superscript.Append('⁵'); break;
+                        case '6': superscript.Append('⁶'); break;
+                        case '7': superscript.Append('⁷'); break;
+                        case '8': superscript.Append('⁸'); break;
+                        case '9': superscript.Append('⁹'); break;
+                    }
+                }
+
+                return new MathPart
+                {
+                    Text = baseText + superscript,
+                    IsNumber = part.IsNumber,
+                    PowerKey = part.PowerKey,
+                    PowerBaseText = part.PowerBaseText ?? part.Text,
+                    PowerBaseIsAtomic = part.PowerBaseIsAtomic,
+                    PowerBaseIsGrouped = part.PowerBaseIsGrouped,
+                    PowerExponent = exponent
+                };
+            }
+
+            private static MathPart Atom(string text, bool isNumber)
+            {
+                var key = isNumber ? "number:" + text : "symbol:" + text;
+                return new MathPart
+                {
+                    Text = text,
+                    IsNumber = isNumber,
+                    IsAtomic = true,
+                    PowerKey = key,
+                    PowerBaseText = text,
+                    PowerBaseIsAtomic = true,
+                    PowerExponent = 1
+                };
+            }
+
+            private static MathPart Composite(string text)
+            {
+                return new MathPart
+                {
+                    Text = text,
+                    PowerKey = "composite:" + text,
+                    PowerBaseText = text,
+                    PowerExponent = 1
+                };
+            }
+
+            private bool IsCurrent(char value, int offset = 0)
+            {
+                return _position + offset < _expression.Length && _expression[_position + offset] == value;
+            }
+
+            private void SkipWhitespace()
+            {
+                while (_position < _expression.Length && char.IsWhiteSpace(_expression[_position]))
+                {
+                    _position++;
+                }
+            }
+        }
+
         private void FinishArDrag()
         {
             var surface = _activeArDragSurface;
             var pointerId = _activeArPointerId;
             _isArDragging = false;
+            _arTapCandidate = false;
             _activeArPointerId = -1;
             _activeArDragSurface = null;
 
@@ -3250,6 +4004,7 @@ namespace Grapher.UI
             _isArDragging = false;
             _isArPinching = false;
             _isArReturning = false;
+            _arTapCandidate = false;
             _activeArPointerId = -1;
             _secondaryArPointerId = -1;
             _activeArDragSurface = null;

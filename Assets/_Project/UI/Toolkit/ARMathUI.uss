@@ -196,6 +196,11 @@
     max-width: 960px;
 }
 
+.feedback-banner--info {
+    background-color: rgba(15, 23, 42, 0.94);
+    border-color: #93C5FD;
+}
+
 .feedback-text {
     color: var(--color-text-inverse);
     font-size: 30px;
@@ -689,8 +694,8 @@
     flex-grow: 1;
     flex-direction: column;
     background-color: var(--color-bg-canvas);
-    padding-top: 72px;
-    padding-bottom: 96px;
+    padding-top: 0;
+    padding-bottom: 0;
 }
 
 .template-screen.hidden {
@@ -763,12 +768,14 @@
 }
 
 .mock-header {
-    height: 112px;
-    min-height: 112px;
+    height: auto;
+    min-height: 204px;
+    flex-shrink: 0;
+    position: relative;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 0 32px;
+    padding: 72px 32px 18px;
     background-color: var(--color-surface);
     border-bottom-width: 1px;
     border-bottom-color: #E2ECF8;
@@ -846,10 +853,17 @@
 }
 
 .mock-header-title {
+    position: absolute;
+    left: 180px;
+    right: 180px;
+    top: 72px;
+    bottom: 18px;
     color: var(--color-text-primary);
     font-size: 36px;
     -unity-font-style: bold;
-    flex-shrink: 1;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    min-width: 0;
 }
 
 .mock-header-overlay .mock-header-title {
@@ -1264,6 +1278,19 @@
     white-space: normal;
 }
 
+.lesson-completion-badge {
+    align-self: flex-start;
+    color: #047857;
+    background-color: #ECFDF5;
+    border-width: 1px;
+    border-color: #A7F3D0;
+    border-radius: 999px;
+    padding: 5px 12px;
+    margin-top: 10px;
+    font-size: 22px;
+    -unity-font-style: bold;
+}
+
 .card-chevron {
     color: #4A85E8;
     font-size: 56px;
@@ -1286,7 +1313,10 @@
 }
 
 .mock-footer {
-    padding: 22px 40px 32px 40px;
+    flex-shrink: 0;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 24px 40px 72px;
     background-color: var(--color-surface);
     border-top-width: 1px;
     border-top-color: #E2ECF8;
@@ -1353,6 +1383,68 @@
     margin-top: 22px;
 }
 
+.unity-button.clear-progress-button {
+    height: 88px;
+    font-size: 30px;
+    margin-top: 12px;
+}
+
+.clear-progress-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    background-color: rgba(15, 25, 45, 0.68);
+}
+
+.clear-progress-dialog {
+    width: 100%;
+    max-width: 860px;
+    background-color: var(--color-surface);
+    border-radius: 22px;
+    padding: 36px;
+}
+
+.clear-progress-title {
+    color: var(--color-text-primary);
+    font-size: 38px;
+    -unity-font-style: bold;
+    margin-bottom: 16px;
+}
+
+.clear-progress-message {
+    color: var(--color-text-secondary);
+    font-size: 30px;
+    white-space: normal;
+    margin-bottom: 28px;
+}
+
+.clear-progress-actions {
+    flex-direction: row;
+}
+
+.unity-button.clear-progress-action-button {
+    flex-grow: 1;
+    height: 96px;
+    font-size: 30px;
+    margin: 0;
+}
+
+.unity-button.clear-progress-confirm-button {
+    margin-left: 12px;
+    background-color: #DC2626;
+    border-bottom-color: #991B1B;
+}
+
+.unity-button.clear-progress-confirm-button:hover:enabled,
+.unity-button.clear-progress-confirm-button:focus:enabled {
+    background-color: #B91C1C;
+}
+
 .info-note {
     flex-direction: row;
     align-items: flex-start;
@@ -1385,7 +1477,7 @@
 
 .quiz-screen {
     position: relative;
-    padding-top: 96px;
+    padding-top: 0;
     padding-bottom: 0;
     background-color: #F7F7FF;
 }
@@ -1402,17 +1494,21 @@
 }
 
 .quiz-screen .mock-header {
-    height: 104px;
-    min-height: 104px;
-    padding: 0 32px;
-    margin: 0 20px;
+    height: auto;
+    min-height: 200px;
+    padding: 112px 32px 18px;
+    margin: 0;
     background-color: rgba(31, 49, 131, 0.18);
     border-width: 0;
     border-radius: 0;
 }
 
 .quiz-screen .mock-header-title {
-    flex-grow: 1;
+    left: 180px;
+    right: 180px;
+    top: 112px;
+    bottom: 18px;
+    flex-grow: 0;
     font-size: 40px;
     -unity-text-align: middle-center;
     color: #FFFFFF;
@@ -1526,6 +1622,45 @@
     min-width: 0;
     max-width: 100%;
     white-space: normal;
+}
+
+.quiz-screen .question-prompt {
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: 22px;
+}
+
+.quiz-screen .question-prompt-copy {
+    font-size: 42px;
+    -unity-font-style: bold;
+    color: #181B37;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+}
+
+.quiz-screen .question-integral-formula-row {
+    flex-wrap: nowrap;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.quiz-screen .question-integral-formula-row .integral-symbol {
+    font-size: 34px;
+}
+
+.quiz-screen .question-integral-formula-row .integral-limits {
+    height: 34px;
+}
+
+.quiz-screen .question-integral-formula-row .integral-limit-top,
+.quiz-screen .question-integral-formula-row .integral-limit-bottom {
+    font-size: 12px;
+}
+
+.quiz-screen .question-integral-formula-row .integral-expr {
+    font-size: 24px;
+    margin-right: 2px;
 }
 
 .quiz-screen .formula-card {
@@ -1655,7 +1790,8 @@
 }
 
 .quiz-screen .mock-footer {
-    padding: 18px 42px 22px;
+    align-items: stretch;
+    padding: 18px 42px 64px;
     margin: 0;
     background-color: #F7F7FF;
     border-top-width: 1px;
@@ -2029,6 +2165,7 @@
     background-color: rgba(15, 25, 45, 0.86);
     border-top-width: 1px;
     border-top-color: rgba(255, 255, 255, 0.14);
+    align-items: stretch;
 }
 
 .mock-footer-overlay .home-indicator {
@@ -2694,6 +2831,14 @@
     flex-direction: row;
     align-items: center;
     margin-right: 6px;
+    flex-shrink: 0;
+}
+
+.integral-evaluation {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 4px;
+    flex-shrink: 0;
 }
 
 .integral-symbol {
@@ -2708,12 +2853,20 @@
     justify-content: space-between;
     align-items: flex-start;
     margin-right: 6px;
-    height: 44px;
+    height: 46px;
+    flex-shrink: 0;
+}
+
+.integral-evaluation .integral-limits {
+    margin-left: 2px;
+    margin-right: 0;
+    position: relative;
+    top: -4px;
 }
 
 .integral-limit-top,
 .integral-limit-bottom {
-    font-size: 18px;
+    font-size: 16px;
     -unity-font-style: bold;
     color: #1E40AF;
     -unity-text-align: middle-left;
@@ -2884,15 +3037,19 @@ Button.progress-node {
 
 .post-prediction-screen .mock-header,
 .post-prediction-screen .mock-header-overlay {
-    height: 104px;
-    min-height: 104px;
-    padding: 0 32px;
+    height: auto;
+    min-height: 196px;
+    flex-shrink: 0;
+    position: relative;
+    padding: 72px 32px 18px;
     background-color: #263C96;
     border-bottom-width: 1px;
     border-bottom-color: rgba(255, 255, 255, 0.18);
 }
 
 .post-prediction-screen .mock-header-title {
+    top: 72px;
+    bottom: 18px;
     color: #FFFFFF;
     font-size: 40px;
 }
@@ -2924,7 +3081,8 @@ Button.progress-node {
 }
 
 .post-prediction-screen .mock-footer {
-    padding: 18px 42px 22px;
+    align-items: stretch;
+    padding: 18px 42px 64px;
     background-color: #FAFAFF;
     border-top-color: #E4E4F8;
 }
