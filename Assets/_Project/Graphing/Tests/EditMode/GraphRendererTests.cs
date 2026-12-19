@@ -1,3 +1,5 @@
+using System.Reflection;
+using Grapher.Core;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -9,7 +11,9 @@ namespace Grapher.Graphing.Tests
     public class GraphRendererTests
     {
         private GameObject _gameObject;
+        private GameObject _scaleRoot;
         private GraphRenderer _renderer;
+        private Material _curveMaterial;
 
         [SetUp]
         public void SetUp()
@@ -22,6 +26,14 @@ namespace Grapher.Graphing.Tests
         public void TearDown()
         {
             Object.DestroyImmediate(_gameObject);
+            if (_scaleRoot != null)
+            {
+                Object.DestroyImmediate(_scaleRoot);
+            }
+            if (_curveMaterial != null)
+            {
+                Object.DestroyImmediate(_curveMaterial);
+            }
         }
 
         [Test]
@@ -79,6 +91,68 @@ namespace Grapher.Graphing.Tests
         public void Draw_LowerBoundNotLessThanUpper_ReturnsError(float a, float b)
         {
             Assert.AreEqual("Cận dưới a phải nhỏ hơn cận trên b.", _renderer.Draw("sqrt(x)", a, b, null));
+        }
+
+        [TestCase(0.01f)]
+        [TestCase(0.02f)]
+        [TestCase(0.04f)]
+        public void SetAxes_ArScale_UsesWorldWidthAndMeterSizedGeometry(float scale)
+        {
+            ConfigureAxes(scale);
+            var axes = new AxesSpec(-1f, 2f, -1f, 2f, 1.35f,
+                new[] { 1f }, new[] { 1f }, new[] { 0.5f });
+
+            Assert.IsNull(_renderer.SetAxes(axes));
+
+            var lines = _gameObject.transform.Find("Axes").GetComponentsInChildren<LineRenderer>();
+            Assert.AreEqual(9, lines.Length);
+            foreach (var line in lines)
+            {
+                Assert.That(line.widthMultiplier, Is.EqualTo(0.0012f).Within(0.000001f));
+                Assert.That(line.widthCurve.Evaluate(0.5f), Is.EqualTo(1f).Within(0.000001f));
+            }
+
+            var unitsPerMeter = 1f / scale;
+            var arrow = new Vector3[lines[1].positionCount];
+            lines[1].GetPositions(arrow);
+            Assert.That(Mathf.Abs(arrow[1].x - arrow[0].x), Is.EqualTo(0.006f * unitsPerMeter).Within(0.00001f));
+            Assert.That(Mathf.Abs(arrow[0].z), Is.EqualTo(0.0025f * unitsPerMeter).Within(0.00001f));
+
+            var tick = new Vector3[lines[6].positionCount];
+            lines[6].GetPositions(tick);
+            Assert.That(Mathf.Abs(tick[0].z), Is.EqualTo(0.002f * unitsPerMeter).Within(0.00001f));
+            Assert.That(Mathf.Abs(tick[1].z - tick[0].z) * scale, Is.EqualTo(0.004f).Within(0.000001f));
+        }
+
+        [Test]
+        public void SetAxes_SandboxScale_KeepsAxisWidthVisible()
+        {
+            ConfigureAxes(1f);
+            var axes = new AxesSpec(-1f, 2f, -1f, 2f, 1.35f, null, null, null);
+
+            Assert.IsNull(_renderer.SetAxes(axes));
+
+            var lines = _gameObject.transform.Find("Axes").GetComponentsInChildren<LineRenderer>();
+            Assert.That(lines[0].widthMultiplier, Is.EqualTo(0.06f).Within(0.000001f));
+        }
+
+        private void ConfigureAxes(float scale)
+        {
+            _scaleRoot = new GameObject("GraphScaleRoot");
+            _scaleRoot.transform.localScale = Vector3.one * scale;
+            _gameObject.transform.SetParent(_scaleRoot.transform, false);
+            var curveObject = new GameObject("Curve");
+            curveObject.transform.SetParent(_gameObject.transform, false);
+            var curve = curveObject.AddComponent<LineRenderer>();
+            var shader = Shader.Find("Sprites/Default");
+            Assert.That(shader, Is.Not.Null, "Không tìm thấy shader kiểm thử cho LineRenderer.");
+            _curveMaterial = new Material(shader);
+            curve.sharedMaterial = _curveMaterial;
+            curve.widthCurve = AnimationCurve.Constant(0f, 1f, 0.4717f);
+
+            var curveField = typeof(GraphRenderer).GetField("_curve", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(curveField, Is.Not.Null);
+            curveField.SetValue(_renderer, curve);
         }
     }
 }

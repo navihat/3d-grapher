@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Grapher.Core;
 using NUnit.Framework;
 using UnityEditor;
@@ -330,7 +331,7 @@ namespace Grapher.UI.Tests
         {
             Submit(_root.Q<Button>("mock-lesson-1"));
             Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text,
-                Is.EqualTo("Bạn học sinh tính ∫₀²π sin x dx = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?"));
+                Is.EqualTo("Bạn học sinh tính ∫₀²π sin x dx = [−cos x]₀²π = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?"));
 
             Submit(_root.Q<Button>("mock-start-lesson"));
             Submit(_root.Q<Button>("mock-q1-a"));
@@ -511,6 +512,18 @@ namespace Grapher.UI.Tests
         }
 
         [Test]
+        public void Ws01IntegralFormula_RendersEvaluationLimitsBesideAntiderivative()
+        {
+            Submit(_root.Q<Button>("mock-lesson-1"));
+
+            var evaluation = _root.Q("ws01-integral-formula").Q(className: "integral-evaluation");
+            Assert.That(evaluation, Is.Not.Null);
+            Assert.That(evaluation.Q<Label>(className: "integral-expr").text, Is.EqualTo("[−cos x]"));
+            Assert.That(evaluation.Q<Label>(className: "integral-limit-top").text, Is.EqualTo("2π"));
+            Assert.That(evaluation.Q<Label>(className: "integral-limit-bottom").text, Is.EqualTo("0"));
+        }
+
+        [Test]
         public void Lessons2And3_UpdateScanAndAllScreensWithoutWs01Leftovers()
         {
             Submit(_root.Q<Button>("mock-lesson-2"));
@@ -518,7 +531,14 @@ namespace Grapher.UI.Tests
             Assert.That(scanScreen.Q<Label>(className: "header-counter").text, Is.EqualTo("WS-02"));
             Assert.That(scanScreen.Q<Label>(className: "scan-hint-label").text, Does.Contain("WS-02"));
             Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("WS-02"));
-            Assert.That(_root.Q("screen-observe-graph").Q<Label>(className: "equation-main").text, Is.EqualTo("y = 2x-x²"));
+            var graphScreen = _root.Q("screen-observe-graph");
+            Assert.That(graphScreen.Q<Label>(className: "equation-main").text, Is.EqualTo("y = 2x-x²"));
+            Assert.That(graphScreen.Q<Label>(className: "equation-domain").text, Is.EqualTo("x ∈ [0,2]"));
+            Assert.That(graphScreen.Q<Label>(className: "observe-hint-copy").text,
+                Is.EqualTo("Đồ thị là parabol úp ngược trên [0,2], quay quanh trục Ox tạo khối tròn xoay."));
+            Assert.That(graphScreen.Q<Label>(className: "equation-domain").text, Does.Not.Contain("2π"));
+            Assert.That(graphScreen.Q<Label>(className: "observe-hint-copy").text, Does.Not.Contain("sin"));
+            Assert.That(graphScreen.Q<Label>(className: "observe-hint-copy").text, Does.Not.Contain("x = π"));
             Assert.That(_root.Q("screen-result").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-02 · Kết quả"));
             Assert.That(_root.Q("screen-answer-details").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-02 · Chi tiết"));
             Assert.That(_root.Q("screen-ar-explore").Q<Label>(className: "header-counter").text, Is.EqualTo("WS-02"));
@@ -527,7 +547,13 @@ namespace Grapher.UI.Tests
             Assert.That(scanScreen.Q<Label>(className: "header-counter").text, Is.EqualTo("WS-03"));
             Assert.That(scanScreen.Q<Label>(className: "scan-hint-label").text, Does.Contain("WS-03"));
             Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("WS-03"));
-            Assert.That(_root.Q("screen-observe-graph").Q<Label>(className: "equation-main").text, Is.EqualTo("y = √x và y = x²"));
+            Assert.That(graphScreen.Q<Label>(className: "equation-main").text, Is.EqualTo("y = √x và y = x²"));
+            Assert.That(graphScreen.Q<Label>(className: "equation-domain").text, Is.EqualTo("x ∈ [0, 1]"));
+            Assert.That(graphScreen.Q<Label>(className: "observe-hint-copy").text,
+                Is.EqualTo("Đường cong trên y = √x và đường cong dưới y = x² cắt nhau tại x = 0 và x = 1."));
+            Assert.That(graphScreen.Q<Label>(className: "equation-domain").text, Does.Not.Contain("2π"));
+            Assert.That(graphScreen.Q<Label>(className: "observe-hint-copy").text, Does.Not.Contain("sin"));
+            Assert.That(graphScreen.Q<Label>(className: "observe-hint-copy").text, Does.Not.Contain("x = π"));
             Assert.That(_root.Q("screen-result").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-03 · Kết quả"));
             Assert.That(_root.Q("screen-answer-details").Q<Label>(className: "mock-header-title").text, Is.EqualTo("WS-03 · Chi tiết"));
             Assert.That(_root.Q("screen-ar-explore").Q<Label>(className: "header-counter").text, Is.EqualTo("WS-03"));
@@ -806,6 +832,139 @@ namespace Grapher.UI.Tests
         }
 
         [Test]
+        public void ExploreTap_OnProjectedHotspot_ShowsItsInformation()
+        {
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+            NavigateThroughScanToRegions("mock-lesson-1");
+            Submit(_root.Q<Button>("mock-view-result"));
+            Submit(_root.Q<Button>("mock-view-details"));
+            Submit(_root.Q<Button>("mock-explore-ar"));
+
+            var spaceObject = new GameObject("HotspotSpace");
+            var cameraObject = new GameObject("HotspotCamera");
+            try
+            {
+                var camera = cameraObject.AddComponent<Camera>();
+                cameraObject.tag = "MainCamera";
+                cameraObject.transform.position = new Vector3(Mathf.PI, 0f, -10f);
+                _graphRenderer.Space = spaceObject.transform;
+                var hotspot = new HotspotInfo(HotspotKind.Curve,
+                    new Vector3(Mathf.PI, 0f, -8.74e-8f), "sin(x)", float.NaN);
+                _graphRenderer.Hotspots.Add(hotspot);
+
+                var screenPosition = camera.WorldToScreenPoint(spaceObject.transform.TransformPoint(hotspot.LocalPosition));
+                var panelPosition = RuntimePanelUtils.ScreenToPanel(
+                    _root.panel,
+                    new Vector2(screenPosition.x, screenPosition.y));
+                var surface = _root.Q<VisualElement>("explore-ar-drag-surface");
+
+                DispatchPointerDown(surface, panelPosition);
+                DispatchPointerMove(surface, panelPosition + new Vector2(30f, 0f));
+                DispatchPointerUp(surface, panelPosition + new Vector2(30f, 0f));
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
+                _controller.StepDragReturn(1f);
+
+                DispatchPointerDown(surface, panelPosition);
+                DispatchPointerUp(surface, panelPosition);
+
+                var feedback = _root.Q<Label>("feedback-text");
+                Assert.That(feedback.text, Does.Contain("y = sin x"));
+                Assert.That(feedback.text, Does.Contain("x = π"));
+                Assert.That(feedback.text, Does.Contain("y = 0"));
+                Assert.That(feedback.text, Does.Not.Contain("−0"));
+                Assert.That(_root.Q("feedback-banner").ClassListContains("feedback-banner--info"), Is.True);
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(spaceObject);
+            }
+        }
+
+        [TestCase("sin(x)", "sin x")]
+        [TestCase("cos(x)", "cos x")]
+        [TestCase("sin(2*x)", "sin(2x)")]
+        [TestCase("2*x-x*x", "2x − x²")]
+        [TestCase("2*x - x^2", "2x − x²")]
+        [TestCase("2*x-x**2", "2x − x²")]
+        [TestCase("x*x*x", "x³")]
+        [TestCase("x**4", "x⁴")]
+        [TestCase("sqrt(x)", "√x")]
+        [TestCase("sqrt(2*x+1)", "√(2x + 1)")]
+        [TestCase("k*sqrt(x)", "k√x")]
+        [TestCase("2*pi", "2π")]
+        [TestCase("2*3", "2 × 3")]
+        [TestCase("PI", "π")]
+        [TestCase("-1", "−1")]
+        public void FormatMathExpression_UsesNaturalMathNotation(string expression, string expected)
+        {
+            Assert.That(InvokePrivateFormatter("FormatMathExpression", expression), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void FormatMathNumber_RecognizesPiFractionsAndAvoidsNegativeZero()
+        {
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", -8.74e-8f), Is.EqualTo("0"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", 6.283185f), Is.EqualTo("2π"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", 3.1415925f), Is.EqualTo("π"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", Mathf.PI * 0.25f), Is.EqualTo("π/4"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", -Mathf.PI * 0.5f), Is.EqualTo("−π/2"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", -0.5f), Is.EqualTo("−0.5"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", 0.25f), Is.EqualTo("0.25"));
+            Assert.That(InvokePrivateFormatter("FormatMathNumber", 0.0625f), Is.EqualTo("0.0625"));
+        }
+
+        [Test]
+        public void FormatHotspotMessage_ShowsOnlyFormattedMathFacts()
+        {
+            var curve = new HotspotInfo(HotspotKind.Curve,
+                new Vector3(Mathf.PI, 0f, -8.74e-8f), "sin(x)", float.NaN);
+            var upperBound = new HotspotInfo(HotspotKind.UpperBound, Vector3.zero, null, 6.283185f);
+            var lowerCurve = new HotspotInfo(HotspotKind.LowerCurve,
+                new Vector3(0.5f, 0f, 0.25f), "x^2", float.NaN);
+            var lowerBound = new HotspotInfo(HotspotKind.LowerBound, Vector3.zero, null, 0.25f);
+            var outerRadius = new HotspotInfo(HotspotKind.OuterRadius, Vector3.zero, null, 0.75f);
+            var innerRadius = new HotspotInfo(HotspotKind.InnerRadius, Vector3.zero, null, 0.0625f);
+
+            var messages = new[]
+            {
+                InvokePrivateFormatter("FormatHotspotMessage", curve),
+                InvokePrivateFormatter("FormatHotspotMessage", upperBound),
+                InvokePrivateFormatter("FormatHotspotMessage", lowerCurve),
+                InvokePrivateFormatter("FormatHotspotMessage", lowerBound),
+                InvokePrivateFormatter("FormatHotspotMessage", outerRadius),
+                InvokePrivateFormatter("FormatHotspotMessage", innerRadius)
+            };
+
+            Assert.That(messages[0], Is.EqualTo("y = sin x\nx = π, y = 0"));
+            Assert.That(messages[1], Is.EqualTo("Cận trên: b = 2π"));
+            Assert.That(messages[2], Is.EqualTo("Đồ thị dưới: y = x²\nx = 0.5, y = 0.25"));
+            Assert.That(messages[3], Is.EqualTo("Cận dưới: a = 0.25"));
+            Assert.That(messages[4], Is.EqualTo("Bán kính ngoài: R = 0.75"));
+            Assert.That(messages[5], Is.EqualTo("Bán kính trong: r = 0.0625"));
+            foreach (var message in messages)
+            {
+                Assert.That(message, Does.Not.Contain("S ="));
+                Assert.That(message, Does.Not.Contain("V ="));
+            }
+
+            var upperCurve = new HotspotInfo(HotspotKind.Curve,
+                new Vector3(0.5f, 0f, 0.7071068f), "sqrt(x)", float.NaN);
+            Assert.That(InvokePrivateFormatter("FormatHotspotMessage", upperCurve),
+                Is.EqualTo("y = √x\nx = 0.5, y ≈ 0.7071"));
+        }
+
+        private static string InvokePrivateFormatter(string methodName, object value)
+        {
+            var method = typeof(ARMathUIController).GetMethod(
+                methodName, BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null, $"Không tìm thấy formatter {methodName}.");
+            return (string)method.Invoke(null, new[] { value });
+        }
+
+        [Test]
         public void DragStateAndPose_ResetImmediately_OnLeaveScreen_ChangeLesson_LostTracking_AndUnbind()
         {
             var originGo = new GameObject("TestTargetOrigin_Reset");
@@ -884,6 +1043,113 @@ namespace Grapher.UI.Tests
             Submit(_root.Q<Button>("flow-axis-ox"));
             Submit(_root.Q<Button>("mock-next-observe"));
             AssertFlowScreen("screen-observe-regions");
+        }
+
+        [TestCase("mock-lesson-1", "WS-01", "lesson-1-completion")]
+        [TestCase("mock-lesson-2", "WS-02", "lesson-2-completion")]
+        [TestCase("mock-lesson-3", "WS-03", "lesson-3-completion")]
+        public void EnteringExplore_MarksSelectedLessonCompleteAndPersists(
+            string lessonButtonName, string worksheetId, string badgeName)
+        {
+            var prefsKey = "Grapher.UI.LessonCompleted." + worksheetId;
+            var hadPreviousValue = PlayerPrefs.HasKey(prefsKey);
+            var previousValue = PlayerPrefs.GetInt(prefsKey, 0);
+
+            try
+            {
+                PlayerPrefs.SetInt(prefsKey, 0);
+                PlayerPrefs.Save();
+                _controller.Bind(_root);
+                _targetOrigin.TargetId = worksheetId;
+                _targetOrigin.IsTracked = true;
+
+                NavigateThroughScanToRegions(lessonButtonName);
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Assert.That(_root.Q<Label>(badgeName).ClassListContains("hidden"), Is.True);
+
+                Submit(_root.Q<Button>("mock-explore-ar"));
+
+                AssertFlowScreen("screen-ar-explore");
+                Assert.That(_root.Q<Label>(badgeName).ClassListContains("hidden"), Is.False);
+                Assert.That(PlayerPrefs.GetInt(prefsKey, 0), Is.EqualTo(1));
+
+                _controller.Bind(_root);
+                Assert.That(_root.Q<Label>(badgeName).ClassListContains("hidden"), Is.False);
+            }
+            finally
+            {
+                if (hadPreviousValue)
+                {
+                    PlayerPrefs.SetInt(prefsKey, previousValue);
+                }
+                else
+                {
+                    PlayerPrefs.DeleteKey(prefsKey);
+                }
+                PlayerPrefs.Save();
+            }
+        }
+
+        [Test]
+        public void ClearProgress_RequiresConfirmationAndClearsAllCompletionBadges()
+        {
+            var worksheetIds = new[] { "WS-01", "WS-02", "WS-03" };
+            var hadPreviousValues = new bool[worksheetIds.Length];
+            var previousValues = new int[worksheetIds.Length];
+
+            try
+            {
+                for (var i = 0; i < worksheetIds.Length; i++)
+                {
+                    var key = "Grapher.UI.LessonCompleted." + worksheetIds[i];
+                    hadPreviousValues[i] = PlayerPrefs.HasKey(key);
+                    previousValues[i] = PlayerPrefs.GetInt(key, 0);
+                    PlayerPrefs.SetInt(key, 1);
+                }
+
+                PlayerPrefs.Save();
+                _controller.Bind(_root);
+                Assert.That(_root.Q<Label>("lesson-1-completion").ClassListContains("hidden"), Is.False);
+                Assert.That(_root.Q<Label>("lesson-2-completion").ClassListContains("hidden"), Is.False);
+                Assert.That(_root.Q<Label>("lesson-3-completion").ClassListContains("hidden"), Is.False);
+
+                Submit(_root.Q<Button>("mock-clear-progress"));
+                Assert.That(_root.Q("clear-progress-dialog").ClassListContains("hidden"), Is.False);
+                Assert.That(PlayerPrefs.GetInt("Grapher.UI.LessonCompleted.WS-01", 0), Is.EqualTo(1));
+
+                Submit(_root.Q<Button>("mock-cancel-clear-progress"));
+                Assert.That(_root.Q("clear-progress-dialog").ClassListContains("hidden"), Is.True);
+                Assert.That(PlayerPrefs.GetInt("Grapher.UI.LessonCompleted.WS-01", 0), Is.EqualTo(1));
+
+                Submit(_root.Q<Button>("mock-clear-progress"));
+                Submit(_root.Q<Button>("mock-confirm-clear-progress"));
+
+                Assert.That(_root.Q("clear-progress-dialog").ClassListContains("hidden"), Is.True);
+                Assert.That(PlayerPrefs.HasKey("Grapher.UI.LessonCompleted.WS-01"), Is.False);
+                Assert.That(PlayerPrefs.HasKey("Grapher.UI.LessonCompleted.WS-02"), Is.False);
+                Assert.That(PlayerPrefs.HasKey("Grapher.UI.LessonCompleted.WS-03"), Is.False);
+                Assert.That(_root.Q<Label>("lesson-1-completion").ClassListContains("hidden"), Is.True);
+                Assert.That(_root.Q<Label>("lesson-2-completion").ClassListContains("hidden"), Is.True);
+                Assert.That(_root.Q<Label>("lesson-3-completion").ClassListContains("hidden"), Is.True);
+            }
+            finally
+            {
+                for (var i = 0; i < worksheetIds.Length; i++)
+                {
+                    var key = "Grapher.UI.LessonCompleted." + worksheetIds[i];
+                    if (hadPreviousValues[i])
+                    {
+                        PlayerPrefs.SetInt(key, previousValues[i]);
+                    }
+                    else
+                    {
+                        PlayerPrefs.DeleteKey(key);
+                    }
+                }
+
+                PlayerPrefs.Save();
+            }
         }
 
         [TestCase("mock-lesson-1", "WS-01")]
@@ -1361,9 +1627,11 @@ namespace Grapher.UI.Tests
             public bool IsTracked { get; set; }
         }
 
-        private sealed class FakeGraphRenderer : IGraphRenderer
+        private sealed class FakeGraphRenderer : IGraphRenderer, IHotspotProvider
         {
             public readonly Dictionary<GraphLayer, bool> Layers = new Dictionary<GraphLayer, bool>();
+            public readonly List<HotspotInfo> Hotspots = new List<HotspotInfo>();
+            public Transform Space { get; set; }
             public int DrawCallCount { get; private set; }
             public string LastExpression { get; private set; }
             public float LastA { get; private set; }
@@ -1410,6 +1678,8 @@ namespace Grapher.UI.Tests
                 SliceX = x;
                 return null;
             }
+
+            public IReadOnlyList<HotspotInfo> GetHotspots() => Hotspots;
 
             public int SetAxesCallCount { get; private set; }
 

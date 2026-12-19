@@ -8,7 +8,7 @@
             <!-- 1. Lesson selection -->
             <ui:VisualElement name="screen-lesson-select" class="template-screen">
                 <ui:VisualElement class="mock-header">
-                    <ui:Label text="Chọn bài học" class="mock-header-title" />
+                    <ui:Label text="Chọn bài tập" class="mock-header-title" />
                 </ui:VisualElement>
                 <ui:ScrollView name="lesson-list-scroll" class="template-content lesson-list">
                     <ui:VisualElement class="lesson-hero-card">
@@ -26,6 +26,7 @@
                             <ui:Label text="Bài 1" class="lesson-title" />
                             <ui:Label text="Diện tích hình phẳng" class="lesson-description" />
                             <ui:Label text="y = sin x   •   WS-01" class="lesson-equation" />
+                            <ui:Label name="lesson-1-completion" text="✓ Hoàn thành" class="lesson-completion-badge hidden" />
                         </ui:VisualElement>
                         <ui:Label text="›" class="card-chevron" />
                     </ui:Button>
@@ -37,6 +38,7 @@
                             <ui:Label text="Bài 2" class="lesson-title" />
                             <ui:Label text="Thể tích khối tròn xoay" class="lesson-description" />
                             <ui:Label text="y = 2x − x²   •   WS-02" class="lesson-equation" />
+                            <ui:Label name="lesson-2-completion" text="✓ Hoàn thành" class="lesson-completion-badge hidden" />
                         </ui:VisualElement>
                         <ui:Label text="›" class="card-chevron" />
                     </ui:Button>
@@ -48,17 +50,29 @@
                             <ui:Label text="Bài 3" class="lesson-title" />
                             <ui:Label text="Diện tích &amp; thể tích" class="lesson-description" />
                             <ui:Label text="y = √x, y = x²   •   WS-03" class="lesson-equation" />
+                            <ui:Label name="lesson-3-completion" text="✓ Hoàn thành" class="lesson-completion-badge hidden" />
                         </ui:VisualElement>
                         <ui:Label text="›" class="card-chevron" />
                     </ui:Button>
                     <ui:VisualElement class="info-note">
                         <ui:Label text="ⓘ" class="note-icon" />
-                        <ui:Label text="Mỗi bài gồm phần dự đoán, quan sát AR và giải thích." class="note-copy" />
+                        <ui:Label text="Mỗi bài tập gồm phần dự đoán, quan sát AR và giải thích." class="note-copy" />
                     </ui:VisualElement>
                 </ui:ScrollView>
                 <ui:VisualElement class="mock-footer">
-                    <ui:Button name="mock-start-lesson" text="Bắt đầu bài học" class="mock-primary-button" />
+                    <ui:Button name="mock-start-lesson" text="Bắt đầu bài tập" class="mock-primary-button" />
+                    <ui:Button name="mock-clear-progress" text="Xóa tiến trình học tập" class="mock-secondary-button clear-progress-button" />
                     <ui:VisualElement class="home-indicator" />
+                </ui:VisualElement>
+                <ui:VisualElement name="clear-progress-dialog" class="clear-progress-overlay hidden">
+                    <ui:VisualElement class="clear-progress-dialog">
+                        <ui:Label text="Xóa tiến trình học tập?" class="clear-progress-title" />
+                        <ui:Label text="Các dấu hoàn thành của 3 bài tập sẽ bị xóa. Thao tác này không thể hoàn tác." class="clear-progress-message" />
+                        <ui:VisualElement class="clear-progress-actions">
+                            <ui:Button name="mock-cancel-clear-progress" text="Hủy" class="mock-secondary-button clear-progress-action-button" />
+                            <ui:Button name="mock-confirm-clear-progress" text="Xóa tiến trình" class="mock-primary-button clear-progress-action-button clear-progress-confirm-button" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
 
@@ -79,7 +93,29 @@
                 </ui:VisualElement>
                 <ui:VisualElement class="template-content quiz-content">
                     <ui:Label text="CÂU HỎI 1" class="eyebrow" />
-                    <ui:Label text="Bạn học sinh tính ∫₀²π sin x dx = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?" class="question-text" />
+                    <ui:Label text="Bạn học sinh tính ∫₀²π sin x dx = [−cos x]₀²π = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?" class="question-text" />
+                    <ui:VisualElement name="ws01-q1-formatted-prompt" class="question-prompt hidden">
+                        <ui:Label text="Bạn học sinh tính" class="question-prompt-copy" />
+                        <ui:VisualElement class="integral-formula-row question-integral-formula-row">
+                            <ui:VisualElement class="integral-op-group">
+                                <ui:Label text="∫" class="integral-symbol" />
+                                <ui:VisualElement class="integral-limits">
+                                    <ui:Label text="2π" class="integral-limit-top" />
+                                    <ui:Label text="0" class="integral-limit-bottom" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Label text="sin x dx =" class="integral-expr" />
+                            <ui:VisualElement class="integral-evaluation">
+                                <ui:Label text="[−cos x]" class="integral-expr" />
+                                <ui:VisualElement class="integral-limits">
+                                    <ui:Label text="2π" class="integral-limit-top" />
+                                    <ui:Label text="0" class="integral-limit-bottom" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Label text="= 0" class="integral-expr" />
+                        </ui:VisualElement>
+                        <ui:Label text="rồi kết luận diện tích S = 0. Nhận xét nào đúng?" class="question-prompt-copy" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="formula-card">
                         <ui:VisualElement name="ws01-integral-formula" class="integral-formula-row">
                             <ui:VisualElement class="integral-op-group">
@@ -89,10 +125,13 @@
                                     <ui:Label text="0" class="integral-limit-bottom" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
-                            <ui:Label text="sin x dx = [−cos x]" class="integral-expr" />
-                            <ui:VisualElement class="integral-limits">
-                                <ui:Label text="2π" class="integral-limit-top" />
-                                <ui:Label text="0" class="integral-limit-bottom" />
+                            <ui:Label text="sin x dx =" class="integral-expr" />
+                            <ui:VisualElement class="integral-evaluation">
+                                <ui:Label text="[−cos x]" class="integral-expr" />
+                                <ui:VisualElement class="integral-limits">
+                                    <ui:Label text="2π" class="integral-limit-top" />
+                                    <ui:Label text="0" class="integral-limit-bottom" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
                             <ui:Label text="= 0" class="integral-expr" />
                         </ui:VisualElement>
@@ -245,6 +284,20 @@
                 <ui:VisualElement class="template-content quiz-content">
                     <ui:Label text="CÂU HỎI 3" class="eyebrow" />
                     <ui:Label text="Lý do nào giải thích đúng nhất vì sao tích phân bằng 0 nhưng diện tích khác 0?" class="question-text" />
+                    <ui:VisualElement name="ws01-q3-formatted-prompt" class="question-prompt hidden">
+                        <ui:Label text="Trên [0, 2π], hai phần đồ thị đối xứng qua (π, 0) làm" class="question-prompt-copy" />
+                        <ui:VisualElement class="integral-formula-row question-integral-formula-row">
+                            <ui:VisualElement class="integral-op-group">
+                                <ui:Label text="∫" class="integral-symbol" />
+                                <ui:VisualElement class="integral-limits">
+                                    <ui:Label text="2π" class="integral-limit-top" />
+                                    <ui:Label text="0" class="integral-limit-bottom" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Label text="sin x dx = 0," class="integral-expr" />
+                        </ui:VisualElement>
+                        <ui:Label text="nhưng diện tích S ≠ 0 vì:" class="question-prompt-copy" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="ws01-q3-integral-card" class="formula-card">
                         <ui:VisualElement name="ws01-q3-integral-formula" class="integral-formula-row">
                             <ui:VisualElement class="integral-op-group">
@@ -530,12 +583,12 @@
                         </ui:VisualElement>
                         <ui:VisualElement class="hotspot-note">
                             <ui:Label text="i" class="hotspot-icon" />
-                            <ui:Label text="Chạm vào đồ thị để xem giá trị hàm số và cận." class="hotspot-copy" />
+                            <ui:Label text="Chạm gần đường cong, cận hoặc bán kính để xem dữ kiện." class="hotspot-copy" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="mock-footer">
-                    <ui:Button name="mock-back-details" text="Về chọn bài học" class="mock-secondary-button" />
+                    <ui:Button name="mock-back-details" text="Hoàn thành bài tập" class="mock-secondary-button" />
                     <ui:VisualElement class="home-indicator" />
                 </ui:VisualElement>
             </ui:VisualElement>

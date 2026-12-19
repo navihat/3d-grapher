@@ -57,10 +57,10 @@ namespace Grapher.Graphing
         [Header("Trục tọa độ (kích thước thật, mét; tự quy đổi theo tỉ lệ GraphRoot)")]
         [SerializeField] private Color _axisXYColor = new Color(0.04f, 0.49f, 0.29f);
         [SerializeField] private Color _axisZColor = new Color(0.49f, 0.23f, 0.93f);
-        [SerializeField] private float _axisWidthMeters = 0.0008f;
+        [SerializeField] private float _axisWidthMeters = 0.0012f;
         [SerializeField] private float _tickHalfMeters = 0.002f;
         [SerializeField] private float _arrowLengthMeters = 0.006f;
-        [SerializeField] private float _arrowHalfWidthMeters = 0.0025f;
+        [SerializeField] private float _arrowHalfWidthMeters = 0.008f;
 
         [Header("Bán kính R và r (hình tròn đặc, mờ)")]
         [SerializeField] private Color _outerRadiusColor = new Color(0.91f, 0.45f, 0.05f, 0.3f);
@@ -482,6 +482,11 @@ namespace Grapher.Graphing
             var unit = UnitsPerMeter();
             var polylines = AxisGeometry.Build(axes, _curveLift, _tickHalfMeters * unit, _arrowLengthMeters * unit,
                 _arrowHalfWidthMeters * unit);
+            var axisWidth = _axisWidthMeters;
+            if (transform.lossyScale.x >= 0.5f)
+            {
+                axisWidth *= unit;
+            }
             EnsureAxisLines(polylines.Count);
             for (var i = 0; i < _axisLines.Count; i++)
             {
@@ -491,7 +496,7 @@ namespace Grapher.Graphing
                     line.positionCount = 0;
                     continue;
                 }
-                line.widthMultiplier = _axisWidthMeters * unit;
+                line.widthMultiplier = axisWidth;
                 line.sharedMaterial = polylines[i].Axis == AxisId.Z ? _axisZMaterial : _axisXYMaterial;
                 line.positionCount = polylines[i].Points.Length;
                 line.SetPositions(polylines[i].Points);
@@ -740,6 +745,7 @@ namespace Grapher.Graphing
                 var line = CloneCurve("Axis " + _axisLines.Count);
                 line.transform.SetParent(_axesRoot, false);
                 line.positionCount = 0;
+                line.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
                 _axisLines.Add(line);
             }
         }
