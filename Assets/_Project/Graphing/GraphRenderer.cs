@@ -18,7 +18,7 @@ namespace Grapher.Graphing
     /// Đường cong bị cắt tại điểm gián đoạn: mỗi đoạn liền vẽ bằng một LineRenderer, các bản sao của _curve
     /// được tạo sẵn trong Awake; đổi hệ số hoặc cận chỉ ghi lại vị trí đỉnh, không tạo mesh hay object mới.
     /// </summary>
-    public class GraphRenderer : MonoBehaviour, IGraphRenderer
+    public class GraphRenderer : MonoBehaviour, IGraphRenderer, IHotspotProvider
     {
         private const int MaxCurveSegments = 8;
         private const int MinDiskCount = 4;
@@ -53,6 +53,18 @@ namespace Grapher.Graphing
 
         [Tooltip("Màu đường cong của đồ thị dưới y = g(x) (Bài 3: y = x² màu cam)")]
         [SerializeField] private Color _lowerCurveColor = new Color(0.91f, 0.45f, 0.05f);
+
+        [Header("Trục tọa độ (kích thước thật, mét; tự quy đổi theo tỉ lệ GraphRoot)")]
+        [SerializeField] private Color _axisXYColor = new Color(0.04f, 0.49f, 0.29f);
+        [SerializeField] private Color _axisZColor = new Color(0.49f, 0.23f, 0.93f);
+        [SerializeField] private float _axisWidthMeters = 0.0008f;
+        [SerializeField] private float _tickHalfMeters = 0.002f;
+        [SerializeField] private float _arrowLengthMeters = 0.006f;
+        [SerializeField] private float _arrowHalfWidthMeters = 0.0025f;
+
+        [Header("Bán kính R và r (hình tròn đặc, mờ)")]
+        [SerializeField] private Color _outerRadiusColor = new Color(0.91f, 0.45f, 0.05f, 0.3f);
+        [SerializeField] private Color _innerRadiusColor = new Color(0.12f, 0.44f, 0.92f, 0.45f);
 
         [Header("Vẽ thử khi chạy (để trống thì không vẽ)")]
         [SerializeField] private string _initialExpression = "sqrt(x)";
@@ -98,10 +110,31 @@ namespace Grapher.Graphing
         private bool _diskStackVisible;
         private bool _crossSectionVisible;
 
+        private MeshFilter _outerRadius;
+        private MeshFilter _innerRadius;
+        private Mesh _outerRadiusMesh;
+        private Mesh _innerRadiusMesh;
+        private Material _outerRadiusMaterial;
+        private Material _innerRadiusMaterial;
+        private Vector3[] _outerRadiusVertices;
+        private Vector3[] _innerRadiusVertices;
+        private int[] _radiusTriangles;
+        private bool _radiiVisible;
+        private bool _hasSlice;
+
+        private Transform _axesRoot;
+        private readonly List<LineRenderer> _axisLines = new List<LineRenderer>();
+        private Material _axisXYMaterial;
+        private Material _axisZMaterial;
+        private bool _axesVisible = true;
+
         public int DiskCount { get; private set; } = MinDiskCount;
         public float SliceX { get; private set; }
         public float SliceRadius { get; private set; }
         public float SliceInnerRadius { get; private set; }
+
+        /// <summary>Hotspot tính trong hệ tọa độ của cha các hình vẽ (thường là GraphRoot).</summary>
+        public Transform Space => _curve != null ? _curve.transform.parent : transform;
 
         private readonly Stopwatch _stopwatch = new Stopwatch();
 
@@ -192,6 +225,16 @@ namespace Grapher.Graphing
             Destroy(_solidMesh);
             Destroy(_diskStackMesh);
             Destroy(_crossSectionMesh);
+            Destroy(_outerRadiusMesh);
+            Destroy(_innerRadiusMesh);
+            Destroy(_outerRadiusMaterial);
+            Destroy(_innerRadiusMaterial);
+            Destroy(_axisXYMaterial);
+            Destroy(_axisZMaterial);
+            if (_axesRoot != null)
+            {
+                Destroy(_axesRoot.gameObject);
+            }
             Destroy(_lowerCurveMaterial);
             for (var k = 1; k < _curves.Length; k++)
             {
@@ -274,6 +317,8 @@ namespace Grapher.Graphing
             _function = function;
             _lowerFunction = lowerFunction;
             _warnedTruncated = false;
+            _hasSlice = false;
+            SetRadiiRenderersEnabled(false);
             if (parent != null && transform.parent != parent)
             {
                 transform.SetParent(parent, false);
@@ -409,11 +454,49 @@ namespace Grapher.Graphing
             _crossSectionMesh.vertices = _crossSectionVertices;
             _crossSectionMesh.triangles = _crossSectionTriangles;
             _crossSectionMesh.RecalculateBounds();
+            UpdateRadii();
             _solid.GetComponent<MeshRenderer>().enabled = false;
             _diskStackVisible = false;
             _diskStack.GetComponent<MeshRenderer>().enabled = false;
             _crossSectionVisible = true;
             _crossSection.GetComponent<MeshRenderer>().enabled = true;
+            _hasSlice = true;
+            _radiiVisible = true;
+            SetRadiiRenderersEnabled(true);
+            return null;
+        }
+
+        public IReadOnlyList<HotspotInfo> GetHotspots()
+        {
+            return HotspotBuilder.Build(_function, _lowerFunction, _a, _b, _hasSlice, SliceX, _curveLift);
+        }
+
+        public string SetAxes(AxesSpec axes)
+        {
+            var error = AxisGeometry.Validate(axes);
+            if (error != null)
+            {
+                return error;
+            }
+
+            var unit = UnitsPerMeter();
+            var polylines = AxisGeometry.Build(axes, _curveLift, _tickHalfMeters * unit, _arrowLengthMeters * unit,
+                _arrowHalfWidthMeters * unit);
+            EnsureAxisLines(polylines.Count);
+            for (var i = 0; i < _axisLines.Count; i++)
+            {
+                var line = _axisLines[i];
+                if (i >= polylines.Count)
+                {
+                    line.positionCount = 0;
+                    continue;
+                }
+                line.widthMultiplier = _axisWidthMeters * unit;
+                line.sharedMaterial = polylines[i].Axis == AxisId.Z ? _axisZMaterial : _axisXYMaterial;
+                line.positionCount = polylines[i].Points.Length;
+                line.SetPositions(polylines[i].Points);
+                line.enabled = _axesVisible;
+            }
             return null;
         }
 
@@ -444,6 +527,17 @@ namespace Grapher.Graphing
                 case GraphLayer.CrossSection:
                     _crossSectionVisible = visible;
                     _crossSection.GetComponent<MeshRenderer>().enabled = visible;
+                    break;
+                case GraphLayer.Radii:
+                    _radiiVisible = visible;
+                    SetRadiiRenderersEnabled(visible);
+                    break;
+                case GraphLayer.Axes:
+                    _axesVisible = visible;
+                    foreach (var line in _axisLines)
+                    {
+                        line.enabled = visible;
+                    }
                     break;
             }
         }
@@ -477,6 +571,13 @@ namespace Grapher.Graphing
             _crossSectionVisible = false;
             if (_diskStack != null) _diskStack.GetComponent<MeshRenderer>().enabled = false;
             if (_crossSection != null) _crossSection.GetComponent<MeshRenderer>().enabled = false;
+            _hasSlice = false;
+            _radiiVisible = false;
+            SetRadiiRenderersEnabled(false);
+            foreach (var line in _axisLines)
+            {
+                line.positionCount = 0;
+            }
         }
 
         private void Rebuild()
@@ -565,6 +666,82 @@ namespace Grapher.Graphing
             _crossSectionMesh = new Mesh { name = "GraphCrossSection" };
             _crossSectionMesh.MarkDynamic();
             _crossSection.sharedMesh = _crossSectionMesh;
+
+            // Hai hình tròn đặc, mờ cho R và r: cùng hình học với lát cắt, bán kính trong bằng 0.
+            // Material là bản sao của material khối (trong suốt, hai mặt) với màu riêng.
+            _radiusTriangles = new int[CrossSectionGeometry.TriangleIndexCount(_explorationSegments)];
+            _outerRadiusVertices = new Vector3[CrossSectionGeometry.VertexCount(_explorationSegments)];
+            _innerRadiusVertices = new Vector3[CrossSectionGeometry.VertexCount(_explorationSegments)];
+            _outerRadiusMaterial = new Material(sourceRenderer.sharedMaterial) { name = "GraphRadiusR", color = _outerRadiusColor };
+            _innerRadiusMaterial = new Material(sourceRenderer.sharedMaterial) { name = "GraphRadiusr", color = _innerRadiusColor };
+            _outerRadius = CreateRadiusChild("Radius R", sourceRenderer, _outerRadiusMaterial, out _outerRadiusMesh);
+            _innerRadius = CreateRadiusChild("Radius r", sourceRenderer, _innerRadiusMaterial, out _innerRadiusMesh);
+        }
+
+        private MeshFilter CreateRadiusChild(string name, MeshRenderer sourceRenderer, Material material, out Mesh mesh)
+        {
+            var filter = CreateMeshChild(name, sourceRenderer);
+            filter.GetComponent<MeshRenderer>().sharedMaterial = material;
+            mesh = new Mesh { name = "Graph" + name.Replace(" ", string.Empty) };
+            mesh.MarkDynamic();
+            filter.sharedMesh = mesh;
+            return filter;
+        }
+
+        private void UpdateRadii()
+        {
+            var sweep = _solidSweepDegrees * Mathf.Deg2Rad;
+            CrossSectionGeometry.Fill(SliceX, SliceRadius, _explorationSegments, sweep, _outerRadiusVertices, _radiusTriangles);
+            _outerRadiusMesh.vertices = _outerRadiusVertices;
+            _outerRadiusMesh.triangles = _radiusTriangles;
+            _outerRadiusMesh.RecalculateBounds();
+
+            CrossSectionGeometry.Fill(SliceX, SliceInnerRadius, _explorationSegments, sweep, _innerRadiusVertices, _radiusTriangles);
+            _innerRadiusMesh.vertices = _innerRadiusVertices;
+            _innerRadiusMesh.triangles = _radiusTriangles;
+            _innerRadiusMesh.RecalculateBounds();
+        }
+
+        // r bằng 0 (một đồ thị) thì không có bán kính trong để hiện.
+        private void SetRadiiRenderersEnabled(bool visible)
+        {
+            if (_outerRadius == null)
+            {
+                return;
+            }
+            _outerRadius.GetComponent<MeshRenderer>().enabled = visible && _hasSlice;
+            _innerRadius.GetComponent<MeshRenderer>().enabled = visible && _hasSlice && SliceInnerRadius > 0f;
+        }
+
+        // 1 đơn vị đồ thị = MetersPerUnit mét (tỉ lệ của GraphRoot). Ngoài AR (Sandbox, tỉ lệ 1) dùng 0,02 để trục vẫn nhìn thấy.
+        private float UnitsPerMeter()
+        {
+            var metersPerUnit = transform.lossyScale.x;
+            if (!(metersPerUnit > 1e-5f) || metersPerUnit >= 0.5f)
+            {
+                metersPerUnit = 0.02f;
+            }
+            return 1f / metersPerUnit;
+        }
+
+        private void EnsureAxisLines(int count)
+        {
+            if (_axesRoot == null)
+            {
+                var root = new GameObject("Axes");
+                root.layer = _curve.gameObject.layer;
+                root.transform.SetParent(_curve.transform.parent, false);
+                _axesRoot = root.transform;
+                _axisXYMaterial = new Material(_curve.sharedMaterial) { name = "GraphAxisXY", color = _axisXYColor };
+                _axisZMaterial = new Material(_curve.sharedMaterial) { name = "GraphAxisZ", color = _axisZColor };
+            }
+            while (_axisLines.Count < count)
+            {
+                var line = CloneCurve("Axis " + _axisLines.Count);
+                line.transform.SetParent(_axesRoot, false);
+                line.positionCount = 0;
+                _axisLines.Add(line);
+            }
         }
 
         private MeshFilter CreateMeshChild(string name, MeshRenderer sourceRenderer)
@@ -620,9 +797,14 @@ namespace Grapher.Graphing
                 _diskStackVisible = false;
                 _diskStack.GetComponent<MeshRenderer>().enabled = false;
             }
-            if (_crossSectionVisible)
+            if (_crossSectionVisible || _radiiVisible)
             {
+                // SetSlicePosition bật cả hai lớp; trả lại trạng thái hiện/ẩn riêng của từng lớp.
+                var crossSectionWasVisible = _crossSectionVisible;
+                var radiiWereVisible = _radiiVisible;
                 SetSlicePosition(Mathf.Clamp(SliceX, _a, _b));
+                SetLayerVisible(GraphLayer.CrossSection, crossSectionWasVisible);
+                SetLayerVisible(GraphLayer.Radii, radiiWereVisible);
             }
         }
     }

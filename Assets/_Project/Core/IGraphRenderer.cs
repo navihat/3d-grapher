@@ -45,6 +45,12 @@ namespace Grapher.Core
         /// </summary>
         string SetSlicePosition(float x);
 
+        /// <summary>
+        /// Vẽ trục Ox, Oy (trên giấy) và Oz (vuông góc giấy, hướng về camera) theo phạm vi của phiếu.
+        /// Trả về null nếu thành công, hoặc thông báo lỗi tiếng Việt. Gọi lại để đổi sang phiếu khác.
+        /// </summary>
+        string SetAxes(AxesSpec axes);
+
         int DiskCount { get; }
         float SliceX { get; }
         float SliceRadius { get; }
@@ -67,6 +73,10 @@ namespace Grapher.Core
         Area,
         Solid,
         DiskStack,
-        CrossSection
+        CrossSection,
+        /// <summary>Trục Ox, Oy, Oz.</summary>
+        Axes,
+        /// <summary>Hình tròn đặc, mờ bán kính R và r tại vị trí lát cắt.</summary>
+        Radii
     }
 }

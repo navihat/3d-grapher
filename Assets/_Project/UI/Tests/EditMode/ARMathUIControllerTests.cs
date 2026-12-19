@@ -1308,6 +1308,7 @@ namespace Grapher.UI.Tests
             public void SetParameter(string name, float value) { }
             public string SetDiskCount(int count) { DiskCount = count; return null; }
             public string SetSlicePosition(float x) { SliceX = x; return null; }
+            public string SetAxes(AxesSpec axes) { return null; }
             public string SetRotationAngle(float degrees) { RotationAngle = degrees; return null; }
             public void SetLayerVisible(GraphLayer layer, bool visible) { Layers[layer] = visible; }
             public void Clear() { Layers.Clear(); }
@@ -1407,6 +1408,14 @@ namespace Grapher.UI.Tests
             public string SetSlicePosition(float x)
             {
                 SliceX = x;
+                return null;
+            }
+
+            public int SetAxesCallCount { get; private set; }
+
+            public string SetAxes(AxesSpec axes)
+            {
+                SetAxesCallCount++;
                 return null;
             }
 

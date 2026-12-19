@@ -2,6 +2,7 @@
     "name": "Grapher.Graphing.Tests",
     "rootNamespace": "Grapher.Graphing.Tests",
     "references": [
+        "Grapher.Core",
         "Grapher.Graphing",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
