@@ -23,6 +23,7 @@ namespace Grapher.UI
             public string TargetId;
             public string Expression;
             public string LowerExpression;
+            public AxesSpec Axes;
             public float A;
             public float B;
             public string[] QuestionTexts;
@@ -44,6 +45,9 @@ namespace Grapher.UI
             {
                 TargetId = Ws01TargetId,
                 Expression = "sin(x)",
+                // x_axis_range, y_axis_range trong Worksheets/source/config/exercises.json; Oz = 0,9 × |y| lớn nhất
+                Axes = new AxesSpec(-0.6f, 7f, -1.5f, 1.6f, 1.44f,
+                    new[] { 1.5707964f, 3.1415927f, 4.712389f, 6.2831855f }, new[] { -1f, 1f }, new[] { 0.5f, 1f }),
                 A = 0f,
                 B = 6.283185f,
                 QuestionTexts = new[]
@@ -88,6 +92,8 @@ namespace Grapher.UI
             new LessonConfig
             {
                 TargetId = Ws02TargetId,
+                Axes = new AxesSpec(-0.5f, 2.6f, -0.5f, 1.5f, 1.35f,
+                    new[] { 1f, 2f }, new[] { 1f }, new[] { 0.5f, 1f }),
                 Expression = "2*x-x*x",
                 A = 0f,
                 B = 2f,
@@ -139,6 +145,8 @@ namespace Grapher.UI
             new LessonConfig
             {
                 TargetId = Ws03TargetId,
+                Axes = new AxesSpec(-0.3f, 1.35f, -0.25f, 1.25f, 1.125f,
+                    new[] { 0.25f, 0.5f, 1f }, new[] { 0.5f, 1f }, new[] { 0.5f, 1f }),
                 Expression = "sqrt(x)",
                 LowerExpression = "x^2",
                 A = 0f,
@@ -2392,6 +2400,7 @@ namespace Grapher.UI
                 {
                     ClearFeedback();
                     _graphRenderer?.SetLayerVisible(GraphLayer.Curve, true);
+                    _graphRenderer?.SetLayerVisible(GraphLayer.Axes, true);
                     _graphRenderer?.SetLayerVisible(GraphLayer.Area, true);
                 }
                 else if (CurrentStep != ARMathUIStep.ScanWorksheet)
@@ -2473,6 +2482,12 @@ namespace Grapher.UI
                 return false;
             }
 
+            var axesError = _graphRenderer.SetAxes(_currentLesson.Axes);
+            if (!string.IsNullOrEmpty(axesError))
+            {
+                Debug.LogError($"Không thể vẽ trục tọa độ {_selectedWorksheetId}: {axesError}", this);
+            }
+
             _hasDrawnGraph = true;
             return true;
         }
@@ -2505,6 +2520,7 @@ namespace Grapher.UI
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
         }
 
         private void ApplyFlowSolidLayers()
@@ -2519,6 +2535,7 @@ namespace Grapher.UI
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, true);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
         }
 
         private void HideGraphLayers()
@@ -2533,6 +2550,8 @@ namespace Grapher.UI
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Radii, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Axes, false);
         }
 
         private void ApplyStep3Layers()
@@ -2543,6 +2562,7 @@ namespace Grapher.UI
             }
 
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
+            _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
 
             switch (ActiveViewMode)
