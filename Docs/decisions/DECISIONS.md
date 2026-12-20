@@ -8,6 +8,7 @@ Khi quyết định ở đây mâu thuẫn với `Docs/planning/`, quyết đị
 
 | Ngày | Quyết định | Nguồn | Biên bản |
 | --- | --- | --- | --- |
+| 2026-12-20 | Buổi thử nghiệm chỉ phỏng vấn và nghe feedback để tìm thiếu sót và hướng cải tiến của app (đồ án môn học, không phải nghiên cứu); bỏ pre/post-test, SUS, Google Form và mọi xử lý số liệu. Bỏ S7-08, S7-14, S7-39; S7-11 đổi thành bộ câu hỏi phỏng vấn. Thay cho các dòng ngày 2026-12-13 (Google Form) và 2026-11-08 (SUS + pre/post) bên dưới | `hop-nhom` | [sprint 7](../sprints/sprint-07.md), [sprint 8](../sprints/sprint-08.md) |
 | 2026-12-13 | Lịch cuối kỳ: sản phẩm hoàn thiện đến 18/12; 19/12 thiết kế phiếu thử nghiệm (Google Form, hỏi trải nghiệm bằng lời); 20 – trưa 22/12 thử tiếp và viết báo cáo; từ trưa 22/12 hoàn thiện báo cáo; KPI 10 người thử. Thay cho "sprint 8 chỉ viết báo cáo" | `hop-nhom` | [sprint 7](../sprints/sprint-07.md), [sprint 8](../sprints/sprint-08.md) |
 | 2026-12-13 | Tính năng và việc mới làm hết trong sprint 7 (14–20/12); sprint 8 chỉ viết báo cáo | `hop-nhom` | [biên bản](2026-12-13_hop-nhom_luong-ui-moi.md) |
 | 2026-12-13 | Hotspot: chạm để xem hàm số, cận và độ dài R, r (bằng số); học sinh tự dùng công thức S, V để tính, app không hiện công thức thay số hay kết quả trước khi nộp | `hop-nhom` | [biên bản](2026-12-13_hop-nhom_luong-ui-moi.md) |

@@ -37,7 +37,7 @@ Yêu cầu chung bắt buộc cho mọi đề (nguyên văn):
 | 5 | "Guided exercises" gồm những gì | Bao nhiêu bài? Có chấm điểm tự động không? Có gợi ý từng bước không? | 3–4 bài, từ nhận diện miền đến phát hiện lỗi; mỗi bài: xem đồ thị và miền → dự đoán khối → xem khối → lập tích phân, nộp đáp số; chấm tự động, chỉ ra bước sai \<Tự xây kịch bản sư phạm và kịch bản AR → sau đó sẽ hỏi thầy> | Có |
 | 6 | Mức "2D/3D" | Phải có cả hai, hay 3D là chính? | Cả hai: đường cong 2D và miền phẳng trùng hệ trục in + khối tròn xoay 3D nổi trên trang | Không |
 | 7 | Công nghệ bắt buộc hay gợi ý | "Minimum technical requirements" có bắt buộc Unity + Vuforia không? Được làm bản web (MindAR.js + Three.js) không? | Làm Unity + Vuforia; bản web chỉ là phương án dự phòng | Không |
-| 8 | Thiết kế đánh giá | Pre/post quiz có cần nhóm đối chứng (học bằng giấy/GeoGebra) không? 5–10 người có phải là học sinh không? | Một nhóm, pre/post + SUS, 5–10 người dùng là bạn cùng lớp; không thử nghiệm ở trường THPT (ngoài phạm vi môn học) | Không |
+| 8 | Thiết kế đánh giá | Pre/post quiz có cần nhóm đối chứng (học bằng giấy/GeoGebra) không? 5–10 người có phải là học sinh không? | Một nhóm, phỏng vấn và nghe feedback (không pre/post, SUS), 10 người dùng là bạn cùng lớp; không thử nghiệm ở trường THPT (ngoài phạm vi môn học) | Không |
 | 9 | Sản phẩm nộp | Nộp APK, video demo, báo cáo, mã nguồn? Định dạng báo cáo? Tiêu chí chấm? | APK + video + báo cáo + repo GitHub | Không |
 
 ## 3. Vấn đề khúc mắc và hướng giải quyết
@@ -65,9 +65,9 @@ Rủi ro lớn nhất là marker nhận diện kém: một dự án Unity + Vufo
 | AR chỉ gây "wow", không có ích học tập | Mỗi bài theo chu trình Dự đoán – Quan sát – Giải thích (POE): học sinh đoán khối tạo thành trước, xem khối, rồi tự lập tích phân; tương tác chính là chồng n đĩa mỏng, kéo thanh trượt tăng n đến khi khớp khối, để trả lời "vì sao tích phân là thể tích" |
 | Đồ thị 3D ngoài chương trình THPT | Lõi bám Bài 13 Toán 12 (thể tích khối tròn xoay quanh Ox); z = f(x,y) ngoài MVP |
 | Câu hỏi "khác GeoGebra 3D ở đâu" | Chuẩn bị câu trả lời trước buổi báo cáo: gắn với phiếu giấy, bài tập POE có chấm và chỉ ra bước sai |
-| Thiếu nhóm đối chứng | Thiết kế một nhóm pre/post; ghi rõ hạn chế trong báo cáo; nếu đủ người thì so sánh với nhóm học bằng giấy hoặc GeoGebra 2D |
+| Thiếu nhóm đối chứng | Chỉ một nhóm, đánh giá bằng phỏng vấn; ghi rõ hạn chế trong báo cáo |
 | Người tham gia đánh giá không phải học sinh THPT | Đánh giá với bạn cùng lớp; ghi rõ hạn chế này trong báo cáo; không thu thập thông tin cá nhân |
-| Công cụ đo | Pre/post test 8–10 câu về xác định miền quay, nhận ra khối, lập tích phân thể tích; người thử đã học tích phân nên phải có câu đủ khó để không đạt điểm tối đa ngay từ đầu; SUS bản tiếng Việt; 2–3 câu hỏi mở |
+| Công cụ đo | Bộ câu hỏi phỏng vấn sau khi dùng app (trải nghiệm, chỗ khó hiểu, hotspot, luồng POE, theo MT1–MT5) để tìm thiếu sót; không dùng pre/post test, SUS hay xử lý số liệu |
 
 ## 4. Tech stack và thư viện
 
@@ -87,7 +87,7 @@ Lõi dùng Unity + Vuforia theo đúng đề, parser NCalc (MIT) và Mesh API c�
 | Bản web dự phòng | [MindAR.js](https://github.com/webarkit/mind-ar-js) (MIT) + Three.js + math.js | AR.js | Chạy cả iOS và Android qua trình duyệt, cần HTTPS |
 | Thiết kế phiếu | Figma hoặc Canva, xuất PNG | Inkscape | Kiểm tra số sao trên Vuforia Target Manager sau mỗi bản |
 | Quản lý mã | GitHub + Git LFS + .gitignore Unity | Unity Version Control | Phân công scene riêng để tránh xung đột |
-| Khảo sát | Google Forms (pre/post test, SUS) | — | Xử lý số liệu bằng Python (pandas, scipy) |
+| Khảo sát | Phỏng vấn trực tiếp | — | Ghi chú phỏng vấn, gom thành danh sách cải tiến |
 
 ## 5. Dự án và nghiên cứu đã có
 
@@ -132,8 +132,8 @@ Dự án chạy 8 tuần, từ 02/11 đến 23/12/2026, nộp toàn bộ sản p
 | 4 | 23–29/11 | Xây lõi (2) | Chồng n đĩa mỏng với thanh trượt n; chọn và sửa hệ số hàm; bàn phím toán nhập đáp số; nhiều target nếu kịp; luồng POE và chấm điểm chỉ ra bước sai; ghi log | |
 | 5 | 30/11–06/12 | Ghép và hoàn thiện lõi | Ghép 3 phần vào Main scene; Extended Tracking; bản nháp nội dung bài tập và bộ câu hỏi pre/post | **Gate 2 (06/12):** chốt tính năng lõi |
 | 6 | 07–13/12 | Nội dung và thử nội bộ | Đủ 3–4 bài theo POE; in phiếu chính thức; chạy thử với 2 người để sửa lỗi; nhập hàm tự do và OCR (pix2tex + FastAPI) chỉ khi lõi đã ổn | **Gate 3 (13/12):** app sẵn sàng thử nghiệm |
-| 7 | 14–20/12 | Thử nghiệm | Pre-test → học với app 30–45 phút → post-test + SUS + phỏng vấn ngắn với 5–10 bạn cùng lớp | |
-| 8 | 21–23/12 | Báo cáo và nộp | Phân tích số liệu; viết báo cáo; quay video demo; chuẩn bị slide; nộp trước 13h30 23/12 | |
+| 7 | 14–20/12 | Thử nghiệm | Học với app 30–45 phút → phỏng vấn, nghe feedback với 10 bạn cùng lớp | |
+| 8 | 21–23/12 | Báo cáo và nộp | Gom phản hồi thành danh sách cải tiến; viết báo cáo; quay video demo; chuẩn bị slide; nộp trước 13h30 23/12 | |
 
 Hành động tại mỗi gate:
 
@@ -147,15 +147,15 @@ Hành động tại mỗi gate:
 - [ ] Tạo tài khoản Vuforia Developer, lấy license key Basic
 - [ ] Cài Unity LTS tương thích Vuforia trên cả 3 máy tính; tạo repo GitHub + Git LFS
 - [ ] Chuẩn bị máy in và giấy A4 mờ
-- [ ] Thu thập SUS bản tiếng Việt và mẫu pre/post test
+- [ ] Soạn bộ câu hỏi phỏng vấn (thay cho SUS và pre/post test)
 
 ### 6.3 Phân công 3 người
 
 | Thành viên | Phần AR phụ trách (đầu cuối) | Việc phụ (nội dung + đánh giá) | Đầu ra demo được |
 | --- | --- | --- | --- |
 | Duy – Tracking và marker | Cài Vuforia; thiết kế và test phiếu/marker đạt 4–5 sao; nhiều target, mỗi bài một target; khớp hệ trục AR với hệ trục in; Extended Tracking; build APK | Tuyển 5–10 bạn cùng lớp tham gia đánh giá | Quét phiếu bất kỳ, hệ trục AR hiện đúng vị trí, không mất khi che tay |
-| Thái – Vẽ đồ thị trong AR + AI | Parser; sinh đường cong y = f(x), tô miền và dựng khối tròn xoay quanh Ox trên marker; chồng n đĩa mỏng; xử lý gián đoạn; thanh trượt cập nhật thời gian thực; OCR công thức (tính năng thêm, sau lõi) | Lập luận lý thuyết học tập; ghi log sự kiện, xử lý số liệu pre/post và SUS | Chọn hàm → đồ thị và khối tròn xoay nổi trên giấy; kéo n thấy chồng đĩa khớp dần với khối |
-| Hùng – Bài tập AR và tương tác | Luồng bài tập POE trong AR (dự đoán → quan sát → trả lời); chạm chọn điểm trên đồ thị (raycast); gợi ý theo bậc; chấm điểm bằng luật, chỉ ra bước sai (quên bình phương, quên π, sai cận); bàn phím toán và UI | Mục tiêu học tập; soạn nội dung bài tập và bộ câu hỏi pre/post; chủ trì buổi thử nghiệm | Làm trọn một bài tập trong AR, có điểm và phản hồi |
+| Thái – Vẽ đồ thị trong AR + AI | Parser; sinh đường cong y = f(x), tô miền và dựng khối tròn xoay quanh Ox trên marker; chồng n đĩa mỏng; xử lý gián đoạn; thanh trượt cập nhật thời gian thực; OCR công thức (tính năng thêm, sau lõi) | Lập luận lý thuyết học tập; ghi log sự kiện, gom phản hồi phỏng vấn | Chọn hàm → đồ thị và khối tròn xoay nổi trên giấy; kéo n thấy chồng đĩa khớp dần với khối |
+| Hùng – Bài tập AR và tương tác | Luồng bài tập POE trong AR (dự đoán → quan sát → trả lời); chạm chọn điểm trên đồ thị (raycast); gợi ý theo bậc; chấm điểm bằng luật, chỉ ra bước sai (quên bình phương, quên π, sai cận); bàn phím toán và UI | Mục tiêu học tập; soạn nội dung bài tập và bộ câu hỏi phỏng vấn; chủ trì buổi thử nghiệm | Làm trọn một bài tập trong AR, có điểm và phản hồi |
 
 Cả 3 người đều làm một phần AR chạy trên điện thoại, khoảng 80–85% thời gian. Việc nội dung và đánh giá chia đều, mỗi người khoảng 15–20%; cả nhóm cùng có mặt buổi thử nghiệm. Mỗi người viết chương báo cáo về phần mình làm và review code của người khác hàng tuần. Ba phần ghép qua giao diện chung: Duy cung cấp gốc tọa độ theo target, Thái cung cấp hàm vẽ đồ thị, Hùng gọi cả hai trong bài tập.
 
@@ -163,7 +163,7 @@ Cả 3 người đều làm một phần AR chạy trên điện thoại, khoả
 
 - File APK và mã nguồn trên GitHub
 - Bộ phiếu bài tập in (PDF) kèm cơ sở dữ liệu target
-- Báo cáo: mục tiêu học tập, lý thuyết, thiết kế, đánh giá (pre/post + SUS)
+- Báo cáo: mục tiêu học tập, lý thuyết, thiết kế, phản hồi người dùng và hướng cải tiến
 - Video demo 2–3 phút và slide trình bày
 
 ## Nguồn
