@@ -15,6 +15,7 @@ namespace Grapher.Tracking.Calibration
         public Gate1Summary summary = new Gate1Summary();
         public List<TrackingSample> trackingSamples = new List<TrackingSample>();
         public List<AlignmentSample> alignmentSamples = new List<AlignmentSample>();
+        public List<MarkerVerificationSample> markerVerificationSamples = new List<MarkerVerificationSample>();
 
         /// <summary>Thông tin thiết bị và thông số hiệu chuẩn tại lúc xuất báo cáo.</summary>
         [Serializable]
@@ -78,6 +79,29 @@ namespace Grapher.Tracking.Calibration
             public string recordedAt;
         }
 
+        /// <summary>Một ô của Bảng 3: đối chứng mốc đặc trưng marker A1.5-Universal v2 (tỉ lệ 1:1).</summary>
+        [Serializable]
+        public class MarkerVerificationSample
+        {
+            public string featureId;
+            public string featureLabel;
+            public string method;
+            public float expectedMm;
+            public float measuredArMm;
+            public float signedErrorMm;
+            public float errorMm;
+            public float errorPercent;
+            public float scaleRatio;
+            public string verdict;
+            public string trackingState;
+            public float measuredDistanceCm;
+            public float measuredTiltDeg;
+            public string selectedMarker;
+            public string trackedMarkers;
+            public bool markerMatch;
+            public string recordedAt;
+        }
+
         /// <summary>Kết luận tự động cho tiêu chí 2–4 của Gate 1 (tiêu chí 1 xem số sao trên Target Manager).</summary>
         [Serializable]
         public class Gate1Summary
@@ -94,6 +118,10 @@ namespace Grapher.Tracking.Calibration
             public int straightViewTotal;
             public float straightViewMaxDeviationMm;
             public bool alignmentPass;
+            public int markerVerificationRecorded;
+            public int markerVerificationTotal;
+            public float markerVerificationMaxErrorMm;
+            public bool markerVerificationPass;
             public int markerMismatchCount;
             public string verdict;
         }

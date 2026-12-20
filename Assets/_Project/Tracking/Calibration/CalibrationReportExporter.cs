@@ -100,6 +100,31 @@ namespace Grapher.Tracking.Calibration
                   .AppendLine(CsvField(a.recordedAt));
             }
 
+            sb.AppendLine();
+            sb.AppendLine("# Table 3 - Marker 1:1 Reference Verification (A1.5-Universal v2)");
+            sb.AppendLine("featureId,featureLabel,method,expectedMm,measuredArMm,signedErrorMm,errorMm,errorPercent,scaleRatio,verdict,trackingState,measuredDistanceCm,measuredTiltDeg,selectedMarker,trackedMarkers,markerMatch,recordedAt");
+            for (var i = 0; i < report.markerVerificationSamples.Count; i++)
+            {
+                var mv = report.markerVerificationSamples[i];
+                sb.Append(CsvField(mv.featureId)).Append(',')
+                  .Append(CsvField(mv.featureLabel)).Append(',')
+                  .Append(CsvField(mv.method)).Append(',')
+                  .Append(F2(mv.expectedMm)).Append(',')
+                  .Append(F2(mv.measuredArMm)).Append(',')
+                  .Append(F2(mv.signedErrorMm)).Append(',')
+                  .Append(F2(mv.errorMm)).Append(',')
+                  .Append(F2(mv.errorPercent)).Append(',')
+                  .Append(F4(mv.scaleRatio)).Append(',')
+                  .Append(CsvField(mv.verdict)).Append(',')
+                  .Append(CsvField(mv.trackingState)).Append(',')
+                  .Append(F1(mv.measuredDistanceCm)).Append(',')
+                  .Append(F1(mv.measuredTiltDeg)).Append(',')
+                  .Append(CsvField(mv.selectedMarker)).Append(',')
+                  .Append(CsvField(mv.trackedMarkers)).Append(',')
+                  .Append(mv.markerMatch ? "true" : "false").Append(',')
+                  .AppendLine(CsvField(mv.recordedAt));
+            }
+
             return sb.ToString();
         }
 
@@ -169,6 +194,33 @@ namespace Grapher.Tracking.Calibration
                   .Append(FormatAlignmentCell(tilt30)).Append(" | ")
                   .Append(FormatAlignmentCell(tilt60)).Append(" | ")
                   .Append(verdict).AppendLine(" |");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("### Bảng 3: Đối chứng mốc đặc trưng marker A1.5-Universal v2 (tỉ lệ 1:1)");
+            sb.AppendLine();
+            sb.AppendLine("| Mốc đặc trưng | Phương pháp | Chuẩn thật (mm) | Đo AR (mm) | Sai số (mm / %) | Tỉ lệ thực | Đánh giá |");
+            sb.AppendLine("| :--- | :---: | :---: | :---: | :---: | :---: | --- |");
+
+            if (report.markerVerificationSamples.Count == 0)
+            {
+                for (var i = 0; i < MarkerFeatureSpec.StandardPresets.Length; i++)
+                {
+                    var preset = MarkerFeatureSpec.StandardPresets[i];
+                    sb.AppendLine($"| **{preset.Label}** | _Chưa đo_ | {F1(preset.ExpectedMm)} | - | - | - | Chưa đo |");
+                }
+            }
+            else
+            {
+                for (var i = 0; i < report.markerVerificationSamples.Count; i++)
+                {
+                    var mv = report.markerVerificationSamples[i];
+                    var mismatchTag = mv.markerMatch ? string.Empty : " (LỆCH MARKER!)";
+                    sb.Append($"| **{SafeText(mv.featureLabel, mv.featureId)}** | {MarkerFeatureSpec.FormatMethodLabel(mv.method)} | ")
+                      .Append($"{F1(mv.expectedMm)} | {F1(mv.measuredArMm)} | ")
+                      .Append($"{mv.signedErrorMm:+0.0;-0.0;0.0} mm ({mv.errorPercent:+0.0;-0.0;0.0}%) | ")
+                      .Append($"{F4(mv.scaleRatio)} | {SafeText(mv.verdict, "-")}{mismatchTag} |").AppendLine();
+                }
             }
 
             return sb.ToString();

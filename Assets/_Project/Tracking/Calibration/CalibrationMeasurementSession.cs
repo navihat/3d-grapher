@@ -30,6 +30,8 @@ namespace Grapher.Tracking.Calibration
             new List<CalibrationReport.TrackingSample>();
         private readonly List<CalibrationReport.AlignmentSample> _alignmentSamples =
             new List<CalibrationReport.AlignmentSample>();
+        private readonly List<CalibrationReport.MarkerVerificationSample> _markerVerificationSamples =
+            new List<CalibrationReport.MarkerVerificationSample>();
 
         public readonly struct CheckPointSpec
         {
@@ -63,9 +65,11 @@ namespace Grapher.Tracking.Calibration
 
         public int TrackingSampleCount => _trackingSamples.Count;
         public int AlignmentSampleCount => _alignmentSamples.Count;
+        public int MarkerVerificationSampleCount => _markerVerificationSamples.Count;
 
         public IReadOnlyList<CalibrationReport.TrackingSample> TrackingSamples => _trackingSamples;
         public IReadOnlyList<CalibrationReport.AlignmentSample> AlignmentSamples => _alignmentSamples;
+        public IReadOnlyList<CalibrationReport.MarkerVerificationSample> MarkerVerificationSamples => _markerVerificationSamples;
 
         /// <summary>
         /// Ghi hoặc cập nhật một ô đo tracking của Bảng 1 theo (cự ly, tình huống).
@@ -155,12 +159,50 @@ namespace Grapher.Tracking.Calibration
         }
 
         /// <summary>
+        /// Ghi hoặc cập nhật một mẫu đối chứng mốc marker 1:1 của Bảng 3 theo (featureId, method).
+        /// </summary>
+        public void RecordMarkerVerificationSample(CalibrationReport.MarkerVerificationSample sample)
+        {
+            if (sample == null)
+            {
+                throw new ArgumentNullException(nameof(sample));
+            }
+
+            if (string.IsNullOrWhiteSpace(sample.verdict))
+            {
+                sample.verdict = EvaluateDeviation(sample.errorMm);
+            }
+
+            for (var i = 0; i < _markerVerificationSamples.Count; i++)
+            {
+                var existing = _markerVerificationSamples[i];
+                if (string.Equals(existing.featureId, sample.featureId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(existing.method, sample.method, StringComparison.OrdinalIgnoreCase))
+                {
+                    _markerVerificationSamples[i] = sample;
+                    return;
+                }
+            }
+
+            _markerVerificationSamples.Add(sample);
+        }
+
+        /// <summary>
+        /// Tìm mẫu đối chứng mốc marker 1:1 của Bảng 3 theo (featureId, method).
+        /// </summary>
+        public CalibrationReport.MarkerVerificationSample FindMarkerVerificationSample(string featureId, string method)
+        {
+            return FindInList(_markerVerificationSamples, featureId, method);
+        }
+
+        /// <summary>
         /// Xóa toàn bộ mẫu đã ghi trong phiên đo hiện tại.
         /// </summary>
         public void Clear()
         {
             _trackingSamples.Clear();
             _alignmentSamples.Clear();
+            _markerVerificationSamples.Clear();
         }
 
         /// <summary>
@@ -191,6 +233,7 @@ namespace Grapher.Tracking.Calibration
 
             report.trackingSamples.AddRange(_trackingSamples);
             report.alignmentSamples.AddRange(_alignmentSamples);
+            report.markerVerificationSamples.AddRange(_markerVerificationSamples);
             report.summary = BuildSummary();
             return report;
         }
@@ -236,7 +279,9 @@ namespace Grapher.Tracking.Calibration
                 trackingNearTotal = 2 * StandardConditions.Length, // 20 cm và 40 cm
                 alignmentRecorded = _alignmentSamples.Count,
                 alignmentTotal = StandardViewAngles.Length * StandardCheckPoints.Length,
-                straightViewTotal = StandardCheckPoints.Length
+                straightViewTotal = StandardCheckPoints.Length,
+                markerVerificationRecorded = _markerVerificationSamples.Count,
+                markerVerificationTotal = MarkerFeatureSpec.StandardPresets.Length
             };
 
             var mismatchCount = 0;
@@ -278,7 +323,25 @@ namespace Grapher.Tracking.Calibration
                 }
             }
 
+            var maxMarkerError = 0f;
+            for (var i = 0; i < _markerVerificationSamples.Count; i++)
+            {
+                var mv = _markerVerificationSamples[i];
+                if (!mv.markerMatch)
+                {
+                    mismatchCount++;
+                }
+
+                if (mv.errorMm > maxMarkerError)
+                {
+                    maxMarkerError = mv.errorMm;
+                }
+            }
+
             summary.straightViewMaxDeviationMm = maxStraightDev;
+            summary.markerVerificationMaxErrorMm = maxMarkerError;
+            summary.markerVerificationPass = _markerVerificationSamples.Count > 0
+                                             && maxMarkerError <= MaxStraightViewDeviationMm + 0.001f;
             summary.markerMismatchCount = mismatchCount;
             summary.trackingPass = summary.trackingNearRecorded >= summary.trackingNearTotal
                                    && summary.trackingNearOk >= summary.trackingNearTotal;
@@ -341,6 +404,21 @@ namespace Grapher.Tracking.Calibration
             {
                 if (string.Equals(list[i].viewAngle, viewAngle, StringComparison.Ordinal)
                     && string.Equals(list[i].point, point, StringComparison.Ordinal))
+                {
+                    return list[i];
+                }
+            }
+            return null;
+        }
+        internal static CalibrationReport.MarkerVerificationSample FindInList(
+            List<CalibrationReport.MarkerVerificationSample> list,
+            string featureId,
+            string method)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].featureId, featureId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(list[i].method, method, StringComparison.OrdinalIgnoreCase))
                 {
                     return list[i];
                 }
