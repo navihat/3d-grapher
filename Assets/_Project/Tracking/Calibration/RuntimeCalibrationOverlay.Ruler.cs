@@ -213,6 +213,9 @@ namespace Grapher.Tracking.Calibration
                 }
                 GUILayout.EndHorizontal();
             }
+
+            GUILayout.Space(8f);
+            DrawMarkerVerificationSection();
         }
 
         /// <summary>Đặt trực tiếp hai điểm đo A và B (tọa độ cục bộ XZ tính bằng mét trên TargetOrigin).</summary>

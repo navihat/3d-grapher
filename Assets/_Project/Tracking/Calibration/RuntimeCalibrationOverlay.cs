@@ -82,6 +82,7 @@ namespace Grapher.Tracking.Calibration
         private readonly StringBuilder _markerSummaryBuilder = new StringBuilder(128);
         private readonly List<MarkerSignalInfo> _signalSnapshot = new List<MarkerSignalInfo>(8);
         private readonly PaperRulerVisual _rulerVisual = new PaperRulerVisual();
+        private readonly MarkerFeatureReferenceOverlay _markerRefOverlay = new MarkerFeatureReferenceOverlay();
 
         private bool _isVisible;
         private OverlayTab _activeTab = OverlayTab.Calibration;
@@ -117,6 +118,10 @@ namespace Grapher.Tracking.Calibration
         private int _selectedPointIndex;
         private float _selectedDeviationMm = 1.0f;
 
+        private bool _showMarkerReferenceOverlay;
+        private int _selectedFeaturePresetIndex;
+        private float _selectedVisualErrorMm = 0.5f;
+
         private GUIStyle _boxStyle;
         private GUIStyle _headerStyle;
         private GUIStyle _labelStyle;
@@ -136,6 +141,13 @@ namespace Grapher.Tracking.Calibration
 
         /// <summary>Đang bật chế độ chạm màn hình để chấm 2 điểm A → B trên mặt giấy hay không.</summary>
         public bool IsRulerPickMode => _isRulerPickMode;
+
+        /// <summary>Bật hoặc tắt lớp phủ AR 1:1 đè lên các mốc đặc trưng của marker A1.5-Universal v2.</summary>
+        public bool ShowMarkerReferenceOverlay
+        {
+            get => _showMarkerReferenceOverlay;
+            set => SetMarkerReferenceOverlayVisible(value);
+        }
 
         /// <summary>Góc màn hình nhận chạm 3 lần để bật/tắt bảng hiệu chuẩn.</summary>
         public HotspotCorner TriggerCorner
@@ -186,6 +198,7 @@ namespace Grapher.Tracking.Calibration
         private void OnDestroy()
         {
             _rulerVisual.Dispose();
+            _markerRefOverlay.Dispose();
         }
 
         private void Update()
@@ -206,6 +219,7 @@ namespace Grapher.Tracking.Calibration
 
             SampleStabilityIfDue();
             UpdateRulerVisual();
+            UpdateMarkerReferenceOverlay();
         }
 
         private void OnGUI()
@@ -429,6 +443,7 @@ namespace Grapher.Tracking.Calibration
                 }
             }
             UpdateRulerVisual();
+            UpdateMarkerReferenceOverlay();
         }
 
         private void EnsureRigComponent()
