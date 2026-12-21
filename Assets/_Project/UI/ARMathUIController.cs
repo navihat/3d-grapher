@@ -264,7 +264,6 @@ namespace Grapher.UI
         private const float WheelZoomSensitivity = 0.08f;
         private const float ArTapMovementThreshold = 10f;
         private const float HotspotHitRadius = 64f;
-        private const float MaxCanvasDragDegrees = 35f;
         private const float DragReturnDurationSeconds = 0.32f;
 
         [Header("UI Toolkit")]
@@ -283,13 +282,76 @@ namespace Grapher.UI
         [SerializeField, Range(MinDiskCount, MaxDiskCount)] private int _defaultDiskCount = DefaultDiskCount;
         [SerializeField] private bool _autoAdvanceWhenTracked = true;
 
+        private enum ScanStatusKind
+        {
+            None,
+            IdlePrompt,
+            IdleReady,
+            IdleWrongTarget,
+            IdleExtendedOnly,
+            ScanningSearching,
+            ScanningWrongTarget,
+            ScanningExtendedOnly,
+            ScanCompleted,
+            TrackingLost
+        }
+
+        private readonly struct TrackingSnapshot
+        {
+            public TrackingSnapshot(
+                bool hasOrigin,
+                string activeTargetId,
+                bool isTargetMatch,
+                bool isDirectTracked,
+                bool isExtendedTracked,
+                Transform originTransform,
+                string otherDirectTargetId,
+                bool canStartOrCompleteFreshScan,
+                bool isMaintained)
+            {
+                HasOrigin = hasOrigin;
+                ActiveTargetId = activeTargetId;
+                IsTargetMatch = isTargetMatch;
+                IsDirectTracked = isDirectTracked;
+                IsExtendedTracked = isExtendedTracked;
+                OriginTransform = originTransform;
+                OtherDirectTargetId = otherDirectTargetId;
+                CanStartOrCompleteFreshScan = canStartOrCompleteFreshScan;
+                IsMaintained = isMaintained;
+            }
+
+            public bool HasOrigin { get; }
+            public string ActiveTargetId { get; }
+            public bool IsTargetMatch { get; }
+            public bool IsDirectTracked { get; }
+            public bool IsExtendedTracked { get; }
+            public Transform OriginTransform { get; }
+            public string OtherDirectTargetId { get; }
+            public bool CanStartOrCompleteFreshScan { get; }
+            public bool IsMaintained { get; }
+        }
+
         private ITargetOrigin _targetOrigin;
+        private IWorksheetTracking _worksheetTracking;
+        private Transform _activeOriginTransform;
         private IGraphRenderer _graphRenderer;
         private bool _hasDrawnGraph;
         private bool _hasScannedSelectedWorksheet;
+        private bool _isGraphVisible;
+        private bool _hasAppliedDiskCount;
+        private int _lastAppliedDiskCount = -1;
+        private string _lastDiskStackLessonId;
         private bool _flowAxisConfirmed;
         private bool _wasTracked;
         private bool _hasStarted;
+        private bool _loggedMissingWorksheetTracking;
+        private ScanStatusKind _lastScanStatusKind;
+        private string _lastScanStatusTargetId;
+        private string _lastScanStatusOtherTargetId;
+        private string _lastFlowScanStatusText;
+        private string _lastFeedbackText;
+        private bool _lastFeedbackIsWarning;
+        private bool _lastFeedbackVisible;
         private LessonConfig _currentLesson;
         private string _selectedWorksheetId;
         private string _selectedExpression;
@@ -315,7 +377,6 @@ namespace Grapher.UI
 
         private VisualElement _step2Panel;
         private Button _cardOx;
-        private Button _cardOy;
         private Button _btnContinue;
 
         private VisualElement _step3Panel;
@@ -343,20 +404,24 @@ namespace Grapher.UI
         private VisualElement _ws01SinCanvas;
         private VisualElement _ws02ParabolaCanvas;
         private VisualElement _ws03TwoCurvesCanvas;
-        private VisualElement _regionsWs01Canvas;
-        private VisualElement _regionsWs02Canvas;
-        private VisualElement _regionsWs03Canvas;
         private Button _lesson1Button;
         private Button _lesson2Button;
         private Button _lesson3Button;
         private Label[] _lessonCompletionBadges;
+        private VisualElement _completedLessonDialog;
+        private Label _completedDialogTitle;
+        private Button _retryLessonButton;
+        private Button _directExploreArButton;
+        private Button _closeCompletedDialogButton;
+        private EventCallback<PointerDownEvent> _completedDialogBackdropCallback;
+        private bool _directExploreAfterScan;
+        private bool _isDirectExploreSession;
         private Button _clearProgressButton;
         private Button _confirmClearProgressButton;
         private Button _cancelClearProgressButton;
         private VisualElement _clearProgressDialog;
         private Label _flowScanStatus;
         private Button _flowAxisOxButton;
-        private Button _flowAxisOyButton;
         private Button _flowNextObserveButton;
         private Button _exploreTabAreaButton;
         private Button _exploreTabGraphButton;
@@ -397,6 +462,31 @@ namespace Grapher.UI
         private float _arReturnStartPitch;
         private VisualElement _regionsArDragSurface;
         private VisualElement _exploreArDragSurface;
+        private VisualElement _regionsHotspotOverlay;
+        private VisualElement _exploreHotspotOverlay;
+        private VisualElement _hotspotPopover;
+        private Label _hotspotPopoverText;
+        private bool _isHotspotPopoverVisible;
+        private Vector2 _hotspotPopoverAnchorPanelPos;
+        private EventCallback<PointerDownEvent> _rootPointerDownCallback;
+        private EventCallback<GeometryChangedEvent> _hotspotPopoverGeometryCallback;
+        private readonly List<HotspotMarkerView> _regionsHotspotMarkers = new List<HotspotMarkerView>();
+        private readonly List<HotspotMarkerView> _exploreHotspotMarkers = new List<HotspotMarkerView>();
+        private int _selectedHotspotIndex = -1;
+
+        private sealed class HotspotMarkerView
+        {
+            public VisualElement Root;
+            public VisualElement Ring;
+            public VisualElement Dot;
+            public VisualElement Tag;
+            public Label Label;
+            public bool HasCachedData;
+            public HotspotKind CachedKind;
+            public string CachedExpression;
+            public float CachedValue;
+            public bool CachedSelected;
+        }
         private EventCallback<PointerDownEvent> _arPointerDownCallback;
         private EventCallback<PointerMoveEvent> _arPointerMoveCallback;
         private EventCallback<PointerUpEvent> _arPointerUpCallback;
@@ -413,30 +503,13 @@ namespace Grapher.UI
         private float _pinchStartDistance;
         private float _pinchStartZoomScale = 1f;
 
-        private VisualElement[] _regionsPlotTargets;
-        private VisualElement[] _regionsPlotCanvases;
-        private bool _isCanvasDragging;
-        private bool _isCanvasReturning;
-        private int _activeCanvasPointerId = -1;
-        private VisualElement _activeCanvasPlot;
-        private VisualElement _activeCanvasElement;
-        private float _canvasDragStartX;
-        private float _canvasDragStartDegrees;
-        private float _canvasDragDegrees;
-        private float _canvasReturnElapsed;
-        private float _canvasReturnStartDegrees;
-        private EventCallback<PointerDownEvent> _canvasPointerDownCallback;
-        private EventCallback<PointerMoveEvent> _canvasPointerMoveCallback;
-        private EventCallback<PointerUpEvent> _canvasPointerUpCallback;
-        private EventCallback<PointerCancelEvent> _canvasPointerCancelCallback;
-        private EventCallback<PointerCaptureOutEvent> _canvasPointerCaptureOutCallback;
-
         public VisualElement Root => _root;
         public ARMathUIStep CurrentStep { get; private set; } = ARMathUIStep.ScanWorksheet;
         public RotationAxisOption SelectedAxis { get; private set; } = RotationAxisOption.Ox;
         public SolidViewMode ActiveViewMode { get; private set; } = SolidViewMode.Disks;
         public int DiskCount { get; private set; } = DefaultDiskCount;
         public bool IsScanning { get; private set; }
+        public bool IsGraphVisible => _isGraphVisible;
         public bool IsMenuOpen { get; private set; }
         public string SelectedWorksheetId => _selectedWorksheetId;
         public bool IsDraggingArModel => _isArDragging;
@@ -445,9 +518,6 @@ namespace Grapher.UI
         public float DragPitchDegrees => _dragPitchDegrees;
         public bool IsPinchingArModel => _isArPinching;
         public float ArZoomScale => _arZoomScale;
-        public bool IsDraggingRegionsCanvas => _isCanvasDragging;
-        public bool IsReturningRegionsCanvas => _isCanvasReturning;
-        public float RegionsCanvasRotationDegrees => _canvasDragDegrees;
 
         public event Action<ARMathUIStep> StepChanged;
         public event Action<RotationAxisOption> AxisSelected;
@@ -469,6 +539,11 @@ namespace Grapher.UI
                 _targetOrigin = origin;
             }
 
+            if (_targetOriginSource is IWorksheetTracking worksheetTracking)
+            {
+                _worksheetTracking = worksheetTracking;
+            }
+
             if (_graphRendererSource is IGraphRenderer renderer)
             {
                 _graphRenderer = renderer;
@@ -483,6 +558,10 @@ namespace Grapher.UI
             if (_hasStarted)
             {
                 BindUiDocument();
+                if (HasSelectedLesson && _currentFlowScreenIndex != 0)
+                {
+                    _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+                }
             }
         }
 
@@ -509,23 +588,122 @@ namespace Grapher.UI
         {
             StepDragReturn(Time.deltaTime);
             SyncTrackingState();
+            SyncHotspotMarkers();
         }
 
         /// <summary>
-        /// Đồng bộ trạng thái tracking từ ITargetOrigin (gọi tự động mỗi frame và có thể gọi trong EditMode test).
+        /// Đọc ảnh chụp trạng thái tracking từ IWorksheetTracking.
+        /// Không fallback về ITargetOrigin.IsTracked vì IsTracked gộp cả ExtendedTracked.
+        /// </summary>
+        private TrackingSnapshot ReadTrackingSnapshot()
+        {
+            if (_worksheetTracking == null || !HasSelectedLesson)
+            {
+                return default;
+            }
+
+            var ws = _worksheetTracking.GetWorksheetSnapshot();
+            var isRequestMatch = string.Equals(ws.RequestedId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
+            var isResolvedMatch = !string.IsNullOrEmpty(ws.ResolvedId)
+                && string.Equals(ws.ResolvedId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
+            var hasActiveOrigin = ws.Origin != null && ws.Origin.gameObject.activeInHierarchy;
+            var isDirect = isRequestMatch && isResolvedMatch && ws.State == WorksheetTrackingState.Direct;
+            var isExtended = isRequestMatch && isResolvedMatch && ws.State == WorksheetTrackingState.Extended;
+            var canCompleteFreshScan = isRequestMatch && ws.CanScan;
+            var isMaintained = isRequestMatch
+                && isResolvedMatch
+                && hasActiveOrigin
+                && (ws.State == WorksheetTrackingState.Direct
+                    || (ws.State == WorksheetTrackingState.Extended && ws.InViewport != false));
+
+            return new TrackingSnapshot(
+                hasOrigin: true,
+                activeTargetId: ws.ResolvedId,
+                isTargetMatch: isResolvedMatch,
+                isDirectTracked: isDirect,
+                isExtendedTracked: isExtended,
+                originTransform: ws.Origin,
+                otherDirectTargetId: ws.OtherDirectId,
+                canStartOrCompleteFreshScan: canCompleteFreshScan,
+                isMaintained: isMaintained);
+        }
+
+        private bool HasTrackingProvider => _worksheetTracking != null;
+
+        private bool IsTrackingOriginTransform(Transform candidate)
+        {
+            return candidate != null
+                && ((_targetOrigin != null && candidate == _targetOrigin.OriginTransform)
+                    || (_activeOriginTransform != null && candidate == _activeOriginTransform));
+        }
+
+        /// <summary>
+        /// Đồng bộ trạng thái tracking từ IWorksheetTracking (gọi tự động mỗi frame và có thể gọi trong EditMode test).
         /// </summary>
         public void SyncTrackingState()
         {
-            if (_targetOrigin == null)
+            if (!HasTrackingProvider)
             {
                 return;
             }
 
-            var isTracked = IsSelectedWorksheetTracked;
-            if (isTracked != _wasTracked)
+            var snapshot = ReadTrackingSnapshot();
+            if (IsScanning && _autoAdvanceWhenTracked)
             {
-                _wasTracked = isTracked;
-                HandleTrackingChanged(isTracked);
+                TryCompleteScan(snapshot);
+                if (!IsScanning)
+                {
+                    return;
+                }
+            }
+
+            if (IsOnScanScreen())
+            {
+                _wasTracked = snapshot.IsMaintained;
+                UpdateScanStatusFromSnapshot(snapshot);
+                return;
+            }
+
+            var isMaintained = snapshot.IsMaintained;
+            if (HasSelectedLesson && _hasScannedSelectedWorksheet && _hasDrawnGraph && IsOnGraphDisplayScreen())
+            {
+                if (isMaintained)
+                {
+                    if (!_wasTracked || !_isGraphVisible)
+                    {
+                        _wasTracked = true;
+                        if (_lastScanStatusKind == ScanStatusKind.TrackingLost)
+                        {
+                            ClearFeedback();
+                            ResetScanStatusCache();
+                        }
+
+                        ApplyCurrentGraphVisibility();
+                    }
+                }
+                else if (_wasTracked || _isGraphVisible || _lastScanStatusKind != ScanStatusKind.TrackingLost)
+                {
+                    _wasTracked = false;
+                    ApplyCurrentGraphVisibility();
+                    SetScanStatusKey(ScanStatusKind.TrackingLost, _selectedWorksheetId, null);
+                    ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
+                }
+
+                return;
+            }
+
+            if (isMaintained != _wasTracked)
+            {
+                _wasTracked = isMaintained;
+                if (!isMaintained)
+                {
+                    ResetAllDragRotationsImmediate();
+                }
+                else if (_lastScanStatusKind == ScanStatusKind.TrackingLost)
+                {
+                    ClearFeedback();
+                    ResetScanStatusCache();
+                }
             }
         }
 
@@ -536,10 +714,27 @@ namespace Grapher.UI
         {
             ResetAllDragRotationsImmediate();
             ResetArZoomImmediate();
+            if (_worksheetTracking != null && !ReferenceEquals(_worksheetTracking, targetOrigin))
+            {
+                _worksheetTracking.ClearWorksheetRequest();
+            }
+
             _targetOrigin = targetOrigin;
+            _worksheetTracking = targetOrigin as IWorksheetTracking;
+            _loggedMissingWorksheetTracking = false;
+            _activeOriginTransform = null;
             _graphRenderer = graphRenderer;
+            _hasAppliedDiskCount = false;
+            _lastAppliedDiskCount = -1;
+            _lastDiskStackLessonId = null;
+            ResetScanStatusCache();
             CacheRotatableGraphTransform();
-            _wasTracked = IsSelectedWorksheetTracked;
+            if (HasSelectedLesson && _currentFlowScreenIndex != 0)
+            {
+                _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+            }
+
+            _wasTracked = ReadTrackingSnapshot().IsMaintained;
         }
 
         /// <summary>
@@ -571,7 +766,6 @@ namespace Grapher.UI
 
             _step2Panel = _root.Q<VisualElement>("step-2-panel");
             _cardOx = _root.Q<Button>("card-ox");
-            _cardOy = _root.Q<Button>("card-oy");
             _btnContinue = _root.Q<Button>("btn-continue");
 
             _step3Panel = _root.Q<VisualElement>("step-3-panel");
@@ -629,7 +823,6 @@ namespace Grapher.UI
 
             if (_btnStartScan != null) _btnStartScan.clicked -= HandleStartScanClicked;
             if (_cardOx != null) _cardOx.clicked -= HandleCardOxClicked;
-            if (_cardOy != null) _cardOy.clicked -= HandleCardOyClicked;
             if (_btnContinue != null) _btnContinue.clicked -= HandleContinueClicked;
             if (_tabArea != null) _tabArea.clicked -= HandleTabAreaClicked;
             if (_tabSolid != null) _tabSolid.clicked -= HandleTabSolidClicked;
@@ -643,6 +836,13 @@ namespace Grapher.UI
             if (_lesson1Button != null) _lesson1Button.clicked -= HandleLesson1Selected;
             if (_lesson2Button != null) _lesson2Button.clicked -= HandleLesson2Selected;
             if (_lesson3Button != null) _lesson3Button.clicked -= HandleLesson3Selected;
+            if (_retryLessonButton != null) _retryLessonButton.clicked -= HandleRetryLessonClicked;
+            if (_directExploreArButton != null) _directExploreArButton.clicked -= HandleDirectExploreArClicked;
+            if (_closeCompletedDialogButton != null) _closeCompletedDialogButton.clicked -= HandleCloseCompletedDialogClicked;
+            if (_completedLessonDialog != null && _completedDialogBackdropCallback != null)
+            {
+                _completedLessonDialog.UnregisterCallback(_completedDialogBackdropCallback);
+            }
             if (_clearProgressButton != null) _clearProgressButton.clicked -= HandleClearProgressRequested;
             if (_confirmClearProgressButton != null) _confirmClearProgressButton.clicked -= HandleClearProgressConfirmed;
             if (_cancelClearProgressButton != null) _cancelClearProgressButton.clicked -= HandleClearProgressCancelled;
@@ -682,10 +882,6 @@ namespace Grapher.UI
             {
                 _ws03TwoCurvesCanvas.generateVisualContent -= HandleWs03TwoCurvesCanvasGenerateVisualContent;
             }
-
-            if (_regionsWs01Canvas != null) _regionsWs01Canvas.generateVisualContent -= HandleWs01SinCanvasGenerateVisualContent;
-            if (_regionsWs02Canvas != null) _regionsWs02Canvas.generateVisualContent -= HandleWs02ParabolaCanvasGenerateVisualContent;
-            if (_regionsWs03Canvas != null) _regionsWs03Canvas.generateVisualContent -= HandleWs03TwoCurvesCanvasGenerateVisualContent;
 
             if (_flowBackButtons != null && _flowBackCallbacks != null)
             {
@@ -734,13 +930,19 @@ namespace Grapher.UI
             _lesson2Button = null;
             _lesson3Button = null;
             _lessonCompletionBadges = null;
+            _completedLessonDialog = null;
+            _completedDialogTitle = null;
+            _retryLessonButton = null;
+            _directExploreArButton = null;
+            _closeCompletedDialogButton = null;
+            _directExploreAfterScan = false;
+            _isDirectExploreSession = false;
             _clearProgressButton = null;
             _confirmClearProgressButton = null;
             _cancelClearProgressButton = null;
             _clearProgressDialog = null;
             _flowScanStatus = null;
             _flowAxisOxButton = null;
-            _flowAxisOyButton = null;
             _flowNextObserveButton = null;
             _exploreTabAreaButton = null;
             _exploreTabGraphButton = null;
@@ -756,6 +958,8 @@ namespace Grapher.UI
             _detailIconLabels = null;
             _resultScoreLabel = null;
             _resultMessageLabel = null;
+            _activeOriginTransform = null;
+            _worksheetTracking?.ClearWorksheetRequest();
             _root = null;
         }
 
@@ -771,7 +975,19 @@ namespace Grapher.UI
             DiskCount = Mathf.Clamp(_defaultDiskCount, MinDiskCount, MaxDiskCount);
             _hasDrawnGraph = false;
             _hasScannedSelectedWorksheet = false;
+            _isGraphVisible = false;
+            _hasAppliedDiskCount = false;
+            _lastAppliedDiskCount = -1;
+            _lastDiskStackLessonId = null;
+            _activeOriginTransform = null;
+            _worksheetTracking?.ClearWorksheetRequest();
+            ResetScanStatusCache();
+            _lastFlowScanStatusText = null;
+            _lastFeedbackText = null;
+            _lastFeedbackIsWarning = false;
+            _lastFeedbackVisible = false;
             ResetFlowAxisSelection();
+            _currentLesson = null;
             _selectedWorksheetId = null;
             _selectedExpression = null;
             _selectedA = 0f;
@@ -788,9 +1004,12 @@ namespace Grapher.UI
                 _diskSlider.SetValueWithoutNotify(DiskCount);
             }
 
+            _selectedHotspotIndex = -1;
+            _directExploreAfterScan = false;
+            _isDirectExploreSession = false;
+            SetElementVisible(_completedLessonDialog, false);
+            HideAllHotspotMarkers();
             ClearFeedback();
-            SetPopoverMenuOpen(false);
-            SetElementVisible(_clearProgressDialog, false);
             UpdateAxisCardsUI();
             UpdateDiskCountUI();
             UpdateViewModeUI();
@@ -830,6 +1049,21 @@ namespace Grapher.UI
 
             _graphRenderer?.Clear();
             _hasDrawnGraph = false;
+            _hasAppliedDiskCount = false;
+            _lastAppliedDiskCount = -1;
+            _lastDiskStackLessonId = null;
+            _activeOriginTransform = null;
+            if (HasSelectedLesson && _currentFlowScreenIndex == 0)
+            {
+                _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+            }
+            else
+            {
+                _worksheetTracking?.ClearWorksheetRequest();
+            }
+
+            ResetScanStatusCache();
+            ApplyCurrentGraphVisibility();
             StepChanged?.Invoke(CurrentStep);
         }
 
@@ -852,14 +1086,8 @@ namespace Grapher.UI
             }
 
             SetHeaderIcon(isMenuIcon: false);
-            if (EnsureGraphDrawn())
-            {
-                ApplyStep2Layers();
-            }
-            else
-            {
-                HideGraphLayers();
-            }
+            EnsureGraphDrawn();
+            ApplyCurrentGraphVisibility();
             UpdateAxisCardsUI();
             StepChanged?.Invoke(CurrentStep);
         }
@@ -887,40 +1115,32 @@ namespace Grapher.UI
             {
                 UpdateDiskCountUI();
                 UpdateViewModeUI();
-                ApplyStep3Layers();
             }
-            else
-            {
-                HideGraphLayers();
-            }
+            ApplyCurrentGraphVisibility();
             StepChanged?.Invoke(CurrentStep);
         }
 
         public void SelectAxis(RotationAxisOption axis)
         {
-            SelectedAxis = axis;
+            SelectedAxis = RotationAxisOption.Ox;
             UpdateAxisCardsUI();
-
-            if (axis == RotationAxisOption.Oy && _graphRenderer != null)
-            {
-                ShowFeedback("Chức năng quay quanh trục Oy đang được phát triển; hiện tại ứng dụng hỗ trợ trục Ox.");
-            }
-            else
-            {
-                ClearFeedback();
-            }
-
-            AxisSelected?.Invoke(axis);
+            ClearFeedback();
+            AxisSelected?.Invoke(SelectedAxis);
         }
 
         public void SetViewMode(SolidViewMode mode)
         {
+            if (mode == SolidViewMode.Disks && !SupportsDiskStackForCurrentLesson)
+            {
+                mode = SolidViewMode.Solid;
+            }
+
             ActiveViewMode = mode;
             UpdateViewModeUI();
 
             if (CurrentStep == ARMathUIStep.ExploreSolid)
             {
-                ApplyStep3Layers();
+                ApplyCurrentGraphVisibility();
             }
 
             ViewModeChanged?.Invoke(mode);
@@ -929,6 +1149,8 @@ namespace Grapher.UI
         public void SetDiskCount(int count)
         {
             var clamped = Mathf.Clamp(count, MinDiskCount, MaxDiskCount);
+            var diskCountChanged = clamped != _lastAppliedDiskCount
+                || !string.Equals(_lastDiskStackLessonId, _selectedWorksheetId, StringComparison.Ordinal);
             DiskCount = clamped;
 
             if (_diskSlider != null && _diskSlider.value != clamped)
@@ -948,27 +1170,24 @@ namespace Grapher.UI
 
             UpdateDiskCountUI();
 
-            var isFlowExploreDisks = _currentFlowScreenIndex == 9 && _activeExploreTabIndex == 2;
+            if (diskCountChanged)
+            {
+                _hasAppliedDiskCount = false;
+            }
+
+            var isFlowExploreDisks = _currentFlowScreenIndex == FlowExploreScreenIndex && _activeExploreTabIndex == 2;
             var isLegacyDisks = CurrentStep == ARMathUIStep.ExploreSolid && ActiveViewMode == SolidViewMode.Disks;
             if ((isFlowExploreDisks || isLegacyDisks) && _graphRenderer != null)
             {
-                if (_targetOrigin != null && !IsSelectedWorksheetTracked)
+                if (HasTrackingProvider && !ReadTrackingSnapshot().IsMaintained)
                 {
+                    ApplyCurrentGraphVisibility();
+                    SetScanStatusKey(ScanStatusKind.TrackingLost, _selectedWorksheetId, null);
                     ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
                     return;
                 }
 
-                var error = _graphRenderer.SetDiskCount(DiskCount);
-                if (!string.IsNullOrEmpty(error))
-                {
-                    ShowFeedback(error);
-                }
-                else
-                {
-                    ClearFeedback();
-                    _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
-                    _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, true);
-                }
+                ApplyCurrentGraphVisibility();
             }
 
             DiskCountChanged?.Invoke(DiskCount);
@@ -987,20 +1206,51 @@ namespace Grapher.UI
                 return;
             }
 
+            if (_lastFeedbackVisible
+                && _lastFeedbackIsWarning == isWarning
+                && string.Equals(_lastFeedbackText, message, StringComparison.Ordinal)
+                && string.Equals(_feedbackText.text, message, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             _feedbackText.text = message;
+            _lastFeedbackText = message;
+            _lastFeedbackIsWarning = isWarning;
+            _lastFeedbackVisible = true;
             _feedbackBanner.EnableInClassList("feedback-banner--info", !isWarning);
             SetElementVisible(_feedbackBanner, true);
         }
 
         public void ClearFeedback()
         {
+            if (!_lastFeedbackVisible
+                && string.IsNullOrEmpty(_lastFeedbackText)
+                && (_feedbackText == null || string.IsNullOrEmpty(_feedbackText.text))
+                && (_feedbackBanner == null || _feedbackBanner.ClassListContains(HiddenClass)))
+            {
+                if (_isHotspotPopoverVisible || _selectedHotspotIndex != -1)
+                {
+                    HideHotspotPopover();
+                }
+
+                return;
+            }
+
             if (_feedbackText != null)
             {
                 _feedbackText.text = string.Empty;
             }
 
+            _lastFeedbackText = string.Empty;
+            _lastFeedbackIsWarning = false;
+            _lastFeedbackVisible = false;
             _feedbackBanner?.RemoveFromClassList("feedback-banner--info");
             SetElementVisible(_feedbackBanner, false);
+            if (_isHotspotPopoverVisible || _selectedHotspotIndex != -1)
+            {
+                HideHotspotPopover();
+            }
         }
 
         public void SetPopoverMenuOpen(bool open)
@@ -1049,7 +1299,6 @@ namespace Grapher.UI
         {
             if (_btnStartScan != null) _btnStartScan.clicked += HandleStartScanClicked;
             if (_cardOx != null) _cardOx.clicked += HandleCardOxClicked;
-            if (_cardOy != null) _cardOy.clicked += HandleCardOyClicked;
             if (_btnContinue != null) _btnContinue.clicked += HandleContinueClicked;
             if (_tabArea != null) _tabArea.clicked += HandleTabAreaClicked;
             if (_tabSolid != null) _tabSolid.clicked += HandleTabSolidClicked;
@@ -1071,39 +1320,13 @@ namespace Grapher.UI
         private void HandleStartScanClicked()
         {
             ButtonFeedbackRequested?.Invoke();
-
-            if (!HasSelectedLesson)
-            {
-                ShowFeedback("Hãy chọn bài tập trước khi quét phiếu.");
-                return;
-            }
-
-            IsScanning = true;
-            if (_scanHintText != null)
-            {
-                _scanHintText.text = "Đang tìm mã trên phiếu...";
-            }
-
-            if (IsSelectedWorksheetTracked)
-            {
-                CompleteSelectedWorksheetScan();
-            }
-            else
-            {
-                ShowFeedback($"Chưa nhận diện {_selectedWorksheetId}. Hãy đưa đúng phiếu vào vùng camera.");
-            }
+            BeginWorksheetScan(isLegacyStep1: true);
         }
 
         private void HandleCardOxClicked()
         {
             ButtonFeedbackRequested?.Invoke();
             SelectAxis(RotationAxisOption.Ox);
-        }
-
-        private void HandleCardOyClicked()
-        {
-            ButtonFeedbackRequested?.Invoke();
-            SelectAxis(RotationAxisOption.Oy);
         }
 
         private void HandleContinueClicked()
@@ -1113,12 +1336,6 @@ namespace Grapher.UI
             if (!_hasScannedSelectedWorksheet)
             {
                 ShowFeedback($"Hãy quét đúng marker {_selectedWorksheetId} trước khi tiếp tục.");
-                return;
-            }
-
-            if (SelectedAxis == RotationAxisOption.Oy && _graphRenderer != null)
-            {
-                ShowFeedback("Hiện tại ứng dụng mới hỗ trợ dựng khối quay quanh trục Ox. Vui lòng chọn trục Ox để tiếp tục.");
                 return;
             }
 
@@ -1201,9 +1418,23 @@ namespace Grapher.UI
                     if (_currentFlowScreenIndex == FlowScanScreenIndex)
                     {
                         IsScanning = false;
+                        ResetScanStatusCache();
+                    }
+                    var destination = targetIndex;
+                    if (buttonName == "mock-back-scan" && (_directExploreAfterScan || _isDirectExploreSession))
+                    {
+                        _directExploreAfterScan = false;
+                        _isDirectExploreSession = false;
+                        destination = 0;
+                    }
+                    else if (buttonName == "mock-back-explore" && _isDirectExploreSession)
+                    {
+                        _directExploreAfterScan = false;
+                        _isDirectExploreSession = false;
+                        destination = 0;
                     }
                     ClearFeedback();
-                    ShowFlowScreen(targetIndex);
+                    ShowFlowScreen(destination);
                 };
 
                 _flowBackButtons[i] = RequireFlowElement<Button>(buttonName);
@@ -1250,18 +1481,21 @@ namespace Grapher.UI
                 _ws03TwoCurvesCanvas.MarkDirtyRepaint();
             }
 
-            _regionsWs01Canvas = _root.Q<VisualElement>("regions-ws01-canvas");
-            if (_regionsWs01Canvas != null) { _regionsWs01Canvas.generateVisualContent += HandleWs01SinCanvasGenerateVisualContent; _regionsWs01Canvas.MarkDirtyRepaint(); }
-            _regionsWs02Canvas = _root.Q<VisualElement>("regions-ws02-canvas");
-            if (_regionsWs02Canvas != null) { _regionsWs02Canvas.generateVisualContent += HandleWs02ParabolaCanvasGenerateVisualContent; _regionsWs02Canvas.MarkDirtyRepaint(); }
-            _regionsWs03Canvas = _root.Q<VisualElement>("regions-ws03-canvas");
-            if (_regionsWs03Canvas != null) { _regionsWs03Canvas.generateVisualContent += HandleWs03TwoCurvesCanvasGenerateVisualContent; _regionsWs03Canvas.MarkDirtyRepaint(); }
-
             RegisterDragPointerCallbacks();
 
             _lesson1Button = RequireFlowElement<Button>("mock-lesson-1");
             _lesson2Button = RequireFlowElement<Button>("mock-lesson-2");
             _lesson3Button = RequireFlowElement<Button>("mock-lesson-3");
+            _completedLessonDialog = RequireFlowElement<VisualElement>("completed-lesson-dialog");
+            _completedDialogTitle = RequireFlowElement<Label>("completed-dialog-title");
+            _retryLessonButton = RequireFlowElement<Button>("mock-retry-lesson");
+            _directExploreArButton = RequireFlowElement<Button>("mock-direct-explore-ar");
+            _closeCompletedDialogButton = RequireFlowElement<Button>("mock-close-completed-dialog");
+            _retryLessonButton.clicked += HandleRetryLessonClicked;
+            _directExploreArButton.clicked += HandleDirectExploreArClicked;
+            _closeCompletedDialogButton.clicked += HandleCloseCompletedDialogClicked;
+            _completedDialogBackdropCallback ??= HandleCompletedDialogBackdropPointerDown;
+            _completedLessonDialog.RegisterCallback(_completedDialogBackdropCallback);
             _lessonCompletionBadges = new[]
             {
                 RequireFlowElement<Label>("lesson-1-completion"),
@@ -1281,10 +1515,8 @@ namespace Grapher.UI
             _lesson2Button.clicked += HandleLesson2Selected;
             _lesson3Button.clicked += HandleLesson3Selected;
             _flowAxisOxButton = RequireFlowElement<Button>("flow-axis-ox");
-            _flowAxisOyButton = RequireFlowElement<Button>("flow-axis-oy");
             _flowNextObserveButton = RequireFlowElement<Button>("mock-next-observe");
             _flowAxisOxButton.clicked += HandleFlowAxisOxClicked;
-            _flowAxisOyButton.SetEnabled(false);
             _flowNextObserveButton.SetEnabled(false);
 
             _exploreTabAreaButton = RequireFlowElement<Button>("mock-tab-whole");
@@ -1358,6 +1590,10 @@ namespace Grapher.UI
             {
                 ResetAllDragRotationsImmediate();
                 ResetArZoomImmediate();
+                HideHotspotPopover();
+                ClearFeedback();
+                ResetScanStatusCache();
+                HideAllHotspotMarkers();
             }
 
             for (var i = 0; i < _flowScreens.Length; i++)
@@ -1367,19 +1603,35 @@ namespace Grapher.UI
 
             _currentFlowScreenIndex = screenIndex;
             UpdatePredictionProgressNodes();
-            if (screenIndex == 0)
-            {
-                _graphRenderer?.Clear();
-            }
-            else if (screenIndex == 9)
-            {
-                ApplyExploreModeToGraph();
-            }
 
-            if (screenIndex == FlowScanScreenIndex)
+            if (screenIndex == 0 || screenIndex == FlowScanScreenIndex)
             {
                 IsScanning = false;
-                SetFlowScanStatus($"Đưa phiếu {(_selectedWorksheetId ?? Ws01TargetId)} vào vùng camera rồi nhấn Bắt đầu quét.");
+                _hasScannedSelectedWorksheet = false;
+                _hasDrawnGraph = false;
+                _hasAppliedDiskCount = false;
+                _lastAppliedDiskCount = -1;
+                _lastDiskStackLessonId = null;
+                _activeOriginTransform = null;
+                ResetScanStatusCache();
+                _graphRenderer?.Clear();
+                if (screenIndex == 0)
+                {
+                    _directExploreAfterScan = false;
+                    _isDirectExploreSession = false;
+                    _worksheetTracking?.ClearWorksheetRequest();
+                    SetElementVisible(_completedLessonDialog, false);
+                }
+                else
+                {
+                    SetElementVisible(_completedLessonDialog, false);
+                    if (HasSelectedLesson)
+                    {
+                        _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+                    }
+
+                    SetFlowScanStatus($"Đưa phiếu {(_selectedWorksheetId ?? Ws01TargetId)} vào vùng camera rồi nhấn Bắt đầu quét.");
+                }
             }
             else if (screenIndex == FlowResultScreenIndex)
             {
@@ -1389,32 +1641,21 @@ namespace Grapher.UI
             {
                 UpdateAnswerDetails();
             }
-
-            if (screenIndex == FlowGraphScreenIndex || screenIndex == FlowRegionsScreenIndex || screenIndex == FlowExploreScreenIndex)
+            else if (screenIndex == FlowExploreScreenIndex)
             {
-                if (_hasScannedSelectedWorksheet && EnsureGraphDrawn())
-                {
-                    if (_flowAxisConfirmed)
-                    {
-                        ApplyFlowSolidLayers();
-                    }
-                    else if (screenIndex != FlowRegionsScreenIndex)
-                    {
-                        ApplyStep2Layers();
-                    }
-                    else
-                    {
-                        HideGraphLayers();
-                    }
-                }
-                else
-                {
-                    HideGraphLayers();
-                }
+                UpdateExploreTabUI();
             }
-            else
+
+            if (IsOnGraphDisplayScreen() && _hasScannedSelectedWorksheet)
             {
-                HideGraphLayers();
+                EnsureGraphDrawn();
+            }
+
+            ApplyCurrentGraphVisibility();
+
+            if (screenIndex == FlowScanScreenIndex)
+            {
+                SyncTrackingState();
             }
         }
 
@@ -1435,15 +1676,41 @@ namespace Grapher.UI
             _selectedB = lesson.B;
             _hasDrawnGraph = false;
             _hasScannedSelectedWorksheet = false;
+            _hasAppliedDiskCount = false;
+            _lastAppliedDiskCount = -1;
+            _lastDiskStackLessonId = null;
+            _activeOriginTransform = null;
+            _activeExploreTabIndex = 1;
+            _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+            ResetScanStatusCache();
             ResetFlowAxisSelection();
             ApplyLessonContentToUI(lesson);
+            UpdateExploreTabUI();
             ResetAnswerSelections();
             IsScanning = false;
             SetClass(_lesson1Button, LessonSelectedClass, lessonIndex == 0);
             SetClass(_lesson2Button, LessonSelectedClass, lessonIndex == 1);
             SetClass(_lesson3Button, LessonSelectedClass, lessonIndex == 2);
             _graphRenderer?.Clear();
-            HideGraphLayers();
+            _selectedHotspotIndex = -1;
+            _directExploreAfterScan = false;
+            _isDirectExploreSession = false;
+            HideAllHotspotMarkers();
+            if (_currentFlowScreenIndex == 0 && IsLessonCompleted(lesson))
+            {
+                if (_completedDialogTitle != null)
+                {
+                    _completedDialogTitle.text = $"Bài {lessonIndex + 1} · {lesson.TargetId} đã hoàn thành";
+                }
+
+                SetElementVisible(_completedLessonDialog, true);
+            }
+            else
+            {
+                SetElementVisible(_completedLessonDialog, false);
+            }
+            ApplyCurrentGraphVisibility();
+            _wasTracked = ReadTrackingSnapshot().IsMaintained;
             ClearFeedback();
         }
 
@@ -2020,27 +2287,8 @@ namespace Grapher.UI
             var regionsScreen = _flowScreens[FlowRegionsScreenIndex];
             if (regionsScreen != null)
             {
-                var isWs01 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
-                var isWs02 = string.Equals(lesson.TargetId, Ws02TargetId, StringComparison.Ordinal);
-                var isWs03 = string.Equals(lesson.TargetId, Ws03TargetId, StringComparison.Ordinal);
-                SetClass(regionsScreen.Q<VisualElement>("regions-ws01-plot"), HiddenClass, !isWs01);
-                SetClass(regionsScreen.Q<VisualElement>("regions-ws02-plot"), HiddenClass, !isWs02);
-                SetClass(regionsScreen.Q<VisualElement>("regions-ws03-plot"), HiddenClass, !isWs03);
-                if (isWs01) _regionsWs01Canvas?.MarkDirtyRepaint();
-                else if (isWs02) _regionsWs02Canvas?.MarkDirtyRepaint();
-                else if (isWs03) _regionsWs03Canvas?.MarkDirtyRepaint();
-
                 var arEq = regionsScreen.Q<Label>(className: "ar-graph-equation");
                 if (arEq != null) arEq.text = lesson.ObserveGraphTitle;
-                var regionsCaption = regionsScreen.Q<Label>(className: "graph-caption");
-                if (regionsCaption != null)
-                {
-                    regionsCaption.text = isWs01
-                        ? "Hai phần miền đối xứng qua điểm (π, 0)"
-                        : isWs02
-                            ? "Parabol y = 2x − x² trên đoạn [0, 2]"
-                            : "Miền giới hạn bởi y = √x và y = x² trên [0, 1]";
-                }
             }
 
             var resultScreen = _flowScreens[FlowResultScreenIndex];
@@ -2073,25 +2321,6 @@ namespace Grapher.UI
             }
         }
 
-        private void HandleUnsupportedLessonSelected()
-        {
-            ButtonFeedbackRequested?.Invoke();
-            ResetAllDragRotationsImmediate();
-            ResetArZoomImmediate();
-            _currentLesson = null;
-            _selectedWorksheetId = null;
-            _selectedExpression = null;
-            _hasDrawnGraph = false;
-            _hasScannedSelectedWorksheet = false;
-            IsScanning = false;
-            _lesson1Button?.RemoveFromClassList(LessonSelectedClass);
-            _lesson2Button?.RemoveFromClassList(LessonSelectedClass);
-            _lesson3Button?.RemoveFromClassList(LessonSelectedClass);
-            _graphRenderer?.Clear();
-            HideGraphLayers();
-            ShowFeedback("Hiện tại ứng dụng chỉ hỗ trợ Bài 1 (WS-01) và Bài 2 (WS-02).");
-        }
-
         private void HandleStartLessonFlow()
         {
             if (!HasSelectedLesson)
@@ -2100,28 +2329,157 @@ namespace Grapher.UI
                 return;
             }
 
+            _directExploreAfterScan = false;
+            _isDirectExploreSession = false;
+            SetElementVisible(_completedLessonDialog, false);
+            _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
             ClearFeedback();
             ShowFlowScreen(1);
         }
 
-        private void HandleFlowScanContinue()
+        private static bool IsLessonCompleted(LessonConfig lesson)
+        {
+            return lesson != null
+                && PlayerPrefs.GetInt(LessonCompletionPrefsPrefix + lesson.TargetId, 0) == 1;
+        }
+
+        private void HandleCloseCompletedDialogClicked()
+        {
+            ButtonFeedbackRequested?.Invoke();
+            SetElementVisible(_completedLessonDialog, false);
+        }
+
+        private void HandleCompletedDialogBackdropPointerDown(PointerDownEvent evt)
+        {
+            if (evt != null && evt.target == _completedLessonDialog)
+            {
+                SetElementVisible(_completedLessonDialog, false);
+            }
+        }
+
+        private void HandleRetryLessonClicked()
         {
             if (!HasSelectedLesson)
             {
-                ShowFeedback("Chưa chọn bài tập. Hãy quay lại và chọn bài tập.");
                 return;
             }
 
+            ButtonFeedbackRequested?.Invoke();
+            _directExploreAfterScan = false;
+            _isDirectExploreSession = false;
+            SetElementVisible(_completedLessonDialog, false);
+            IsScanning = false;
+            _hasScannedSelectedWorksheet = false;
+            _hasDrawnGraph = false;
+            _hasAppliedDiskCount = false;
+            _lastAppliedDiskCount = -1;
+            _lastDiskStackLessonId = null;
+            _activeOriginTransform = null;
+            _activeExploreTabIndex = 1;
+            ResetScanStatusCache();
+            ResetFlowAxisSelection();
+            ResetAnswerSelections();
+            UpdateExploreTabUI();
+            _graphRenderer?.Clear();
+            _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+            ClearFeedback();
+            ShowFlowScreen(1);
+        }
+
+        private void HandleDirectExploreArClicked()
+        {
+            if (!HasSelectedLesson)
+            {
+                return;
+            }
+
+            ButtonFeedbackRequested?.Invoke();
+            _directExploreAfterScan = true;
+            _isDirectExploreSession = true;
+            SetElementVisible(_completedLessonDialog, false);
+            _activeExploreTabIndex = 1;
+            UpdateExploreTabUI();
+            _flowAxisConfirmed = true;
+            SelectAxis(RotationAxisOption.Ox);
+            ClearFeedback();
+            ShowFlowScreen(FlowScanScreenIndex);
+            BeginWorksheetScan(isLegacyStep1: false);
+        }
+
+        private void HandleFlowScanContinue()
+        {
+            BeginWorksheetScan(isLegacyStep1: false);
+        }
+
+        private void BeginWorksheetScan(bool isLegacyStep1)
+        {
+            if (_hasScannedSelectedWorksheet)
+            {
+                return;
+            }
+
+            if (IsScanning)
+            {
+                var currentSnapshot = ReadTrackingSnapshot();
+                TryCompleteScan(currentSnapshot);
+                if (IsScanning)
+                {
+                    UpdateScanStatusFromSnapshot(currentSnapshot);
+                }
+
+                return;
+            }
+
+            if (!HasSelectedLesson)
+            {
+                ShowFeedback(isLegacyStep1
+                    ? "Hãy chọn bài tập trước khi quét phiếu."
+                    : "Chưa chọn bài tập. Hãy quay lại và chọn bài tập.");
+                return;
+            }
+
+            if (_worksheetTracking == null)
+            {
+                IsScanning = false;
+                ShowFeedback("Chưa kết nối được bộ nhận diện phiếu.");
+                if (!_loggedMissingWorksheetTracking)
+                {
+                    _loggedMissingWorksheetTracking = true;
+                    Debug.LogError("ARMathUIController thiếu IWorksheetTracking trên Target Origin Source.", this);
+                }
+
+                return;
+            }
+
+            _worksheetTracking.RequestWorksheet(_selectedWorksheetId);
             IsScanning = true;
-            SetFlowScanStatus($"Đang tìm marker {_selectedWorksheetId}...");
-            if (IsSelectedWorksheetTracked)
+            _hasScannedSelectedWorksheet = false;
+            _hasDrawnGraph = false;
+            _hasAppliedDiskCount = false;
+            _activeOriginTransform = null;
+            ResetScanStatusCache();
+            ApplyCurrentGraphVisibility();
+            if (isLegacyStep1 && _scanHintText != null)
             {
-                CompleteSelectedWorksheetScan();
+                _scanHintText.text = "Đang tìm mã trên phiếu...";
             }
-            else
+
+            var snapshot = ReadTrackingSnapshot();
+            TryCompleteScan(snapshot);
+            if (IsScanning)
             {
-                ShowFeedback($"Chưa nhận diện {_selectedWorksheetId}. Hãy đưa đúng phiếu vào vùng camera.");
+                UpdateScanStatusFromSnapshot(snapshot);
             }
+        }
+
+        private void TryCompleteScan(TrackingSnapshot snapshot)
+        {
+            if (!IsScanning || _hasScannedSelectedWorksheet || !snapshot.CanStartOrCompleteFreshScan)
+            {
+                return;
+            }
+
+            CompleteSelectedWorksheetScan(snapshot);
         }
 
         private void HandleFlowAxisContinue()
@@ -2211,6 +2569,7 @@ namespace Grapher.UI
 
             PlayerPrefs.Save();
             RefreshLessonCompletionBadges();
+            SetElementVisible(_completedLessonDialog, false);
             SetElementVisible(_clearProgressDialog, false);
         }
 
@@ -2218,11 +2577,30 @@ namespace Grapher.UI
         private void HandleExploreGraphClicked() => SelectExploreMode(1);
         private void HandleExploreDisksClicked() => SelectExploreMode(2);
 
+        private bool SupportsDiskStackForCurrentLesson =>
+            _currentLesson == null || string.IsNullOrWhiteSpace(_currentLesson.LowerExpression);
+
         private void SelectExploreMode(int tabIndex)
         {
+            if (tabIndex == 2 && !SupportsDiskStackForCurrentLesson)
+            {
+                return;
+            }
+
+            if (_isHotspotPopoverVisible
+                || _selectedHotspotIndex != -1
+                || _feedbackBanner?.ClassListContains("feedback-banner--info") == true)
+            {
+                HideHotspotPopover();
+                if (_feedbackBanner?.ClassListContains("feedback-banner--info") == true)
+                {
+                    ClearFeedback();
+                }
+            }
+
             _activeExploreTabIndex = tabIndex;
             UpdateExploreTabUI();
-            ApplyExploreModeToGraph();
+            ApplyCurrentGraphVisibility();
         }
 
         private void HandleExploreDiskSliderChanged(ChangeEvent<int> evt)
@@ -2236,11 +2614,18 @@ namespace Grapher.UI
 
         private void UpdateExploreTabUI()
         {
+            var supportsDisks = SupportsDiskStackForCurrentLesson;
+            if (!supportsDisks && _activeExploreTabIndex == 2)
+            {
+                _activeExploreTabIndex = 1;
+            }
+
             SetClass(_exploreTabAreaButton, ExploreTabActiveClass, _activeExploreTabIndex == 0);
             SetClass(_exploreTabGraphButton, ExploreTabActiveClass, _activeExploreTabIndex == 1);
-            SetClass(_exploreTabDisksButton, ExploreTabActiveClass, _activeExploreTabIndex == 2);
+            SetClass(_exploreTabDisksButton, ExploreTabActiveClass, supportsDisks && _activeExploreTabIndex == 2);
+            SetElementVisible(_exploreTabDisksButton, supportsDisks);
 
-            var isDisks = _activeExploreTabIndex == 2;
+            var isDisks = supportsDisks && _activeExploreTabIndex == 2;
             SetElementVisible(_exploreDiskControls, isDisks);
             if (_exploreDiskLabel != null)
             {
@@ -2251,13 +2636,10 @@ namespace Grapher.UI
 
         private void ApplyExploreModeToGraph()
         {
-            if (_graphRenderer == null)
-            {
-                return;
-            }
-
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
+            _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Radii, false);
 
             switch (_activeExploreTabIndex)
             {
@@ -2273,16 +2655,15 @@ namespace Grapher.UI
                     break;
                 case 2: // Đĩa
                     _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
-                    _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
-                    var error = _graphRenderer.SetDiskCount(DiskCount);
-                    if (!string.IsNullOrEmpty(error))
+                    if (!SupportsDiskStackForCurrentLesson)
                     {
                         _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
-                        ShowFeedback(error);
+                        _graphRenderer.SetLayerVisible(GraphLayer.Solid, true);
                     }
                     else
                     {
-                        _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, true);
+                        _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
+                        ApplyDiskStackLayer();
                     }
                     break;
             }
@@ -2302,7 +2683,7 @@ namespace Grapher.UI
             _flowAxisOxButton?.AddToClassList(FlowAxisSelectedClass);
             _flowNextObserveButton?.SetEnabled(true);
             ClearFeedback();
-            ApplyFlowSolidLayers();
+            ApplyCurrentGraphVisibility();
         }
 
         private void ResetFlowAxisSelection()
@@ -2312,20 +2693,134 @@ namespace Grapher.UI
             _flowNextObserveButton?.SetEnabled(false);
         }
 
-        private bool HasSelectedLesson => _currentLesson != null;
+        private bool HasSelectedLesson => _currentLesson != null && !string.IsNullOrWhiteSpace(_selectedWorksheetId);
 
-        private bool IsSelectedWorksheetTracked =>
-            HasSelectedLesson
-            && _targetOrigin != null
-            && _targetOrigin.IsTracked
-            && string.Equals(_targetOrigin.TargetId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
+        private bool IsSelectedWorksheetTracked => ReadTrackingSnapshot().IsMaintained;
+
+        private bool IsOnScanScreen()
+        {
+            return _currentFlowScreenIndex == FlowScanScreenIndex
+                || (_currentFlowScreenIndex == 0 && CurrentStep == ARMathUIStep.ScanWorksheet && HasSelectedLesson);
+        }
+
+        private bool IsOnGraphDisplayScreen()
+        {
+            return _currentFlowScreenIndex == FlowGraphScreenIndex
+                || _currentFlowScreenIndex == FlowRegionsScreenIndex
+                || _currentFlowScreenIndex == FlowExploreScreenIndex
+                || (_currentFlowScreenIndex == 0
+                    && (CurrentStep == ARMathUIStep.SelectAxis || CurrentStep == ARMathUIStep.ExploreSolid));
+        }
+
+        private bool CanInteractWithArModel =>
+            _isGraphVisible
+            && _hasScannedSelectedWorksheet
+            && _hasDrawnGraph
+            && IsOnGraphDisplayScreen()
+            && (!HasTrackingProvider || ReadTrackingSnapshot().IsMaintained);
+
+        private void ResetScanStatusCache()
+        {
+            _lastScanStatusKind = ScanStatusKind.None;
+            _lastScanStatusTargetId = null;
+            _lastScanStatusOtherTargetId = null;
+        }
+
+        private bool SetScanStatusKey(ScanStatusKind kind, string targetId, string otherTargetId)
+        {
+            if (_lastScanStatusKind == kind
+                && string.Equals(_lastScanStatusTargetId, targetId, StringComparison.Ordinal)
+                && string.Equals(_lastScanStatusOtherTargetId, otherTargetId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            _lastScanStatusKind = kind;
+            _lastScanStatusTargetId = targetId;
+            _lastScanStatusOtherTargetId = otherTargetId;
+            return true;
+        }
+
+        private void UpdateScanStatusFromSnapshot(TrackingSnapshot snapshot)
+        {
+            if (!HasSelectedLesson)
+            {
+                return;
+            }
+
+            var targetId = _selectedWorksheetId;
+            var otherId = snapshot.OtherDirectTargetId;
+            if (IsScanning)
+            {
+                if (!string.IsNullOrEmpty(otherId))
+                {
+                    if (SetScanStatusKey(ScanStatusKind.ScanningWrongTarget, targetId, otherId))
+                    {
+                        var message = $"Đang thấy {otherId}. Hãy đưa phiếu {targetId} vào khung.";
+                        SetFlowScanStatus(message);
+                        ShowFeedback(message);
+                    }
+                }
+                else if (snapshot.IsTargetMatch && snapshot.IsExtendedTracked && !snapshot.IsDirectTracked)
+                {
+                    if (SetScanStatusKey(ScanStatusKind.ScanningExtendedOnly, targetId, null))
+                    {
+                        var message = $"Phiếu {targetId} chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera.";
+                        SetFlowScanStatus(message);
+                        ShowFeedback(message);
+                    }
+                }
+                else if (SetScanStatusKey(ScanStatusKind.ScanningSearching, targetId, null))
+                {
+                    SetFlowScanStatus($"Đang tìm marker {targetId}...");
+                    ShowFeedback($"Chưa nhận diện {targetId}. Hãy đưa đúng phiếu vào vùng camera.");
+                }
+
+                return;
+            }
+
+            if (snapshot.CanStartOrCompleteFreshScan)
+            {
+                if (SetScanStatusKey(ScanStatusKind.IdleReady, targetId, null))
+                {
+                    SetFlowScanStatus($"Đã thấy phiếu {targetId}. Nhấn Bắt đầu quét để tiếp tục.");
+                }
+            }
+            else if (!string.IsNullOrEmpty(otherId))
+            {
+                if (SetScanStatusKey(ScanStatusKind.IdleWrongTarget, targetId, otherId))
+                {
+                    SetFlowScanStatus($"Đang thấy {otherId}. Hãy đưa phiếu {targetId} vào khung.");
+                }
+            }
+            else if (snapshot.IsTargetMatch && snapshot.IsExtendedTracked && !snapshot.IsDirectTracked)
+            {
+                if (SetScanStatusKey(ScanStatusKind.IdleExtendedOnly, targetId, null))
+                {
+                    SetFlowScanStatus($"Phiếu {targetId} chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera.");
+                }
+            }
+            else if (SetScanStatusKey(ScanStatusKind.IdlePrompt, targetId, null))
+            {
+                SetFlowScanStatus($"Đưa phiếu {targetId} vào vùng camera rồi nhấn Bắt đầu quét.");
+            }
+        }
 
         private void SetFlowScanStatus(string message)
         {
-            if (_flowScanStatus != null)
+            if (_flowScanStatus == null)
             {
-                _flowScanStatus.text = message;
+                return;
             }
+
+            if (string.Equals(_lastFlowScanStatusText, message, StringComparison.Ordinal)
+                && string.Equals(_flowScanStatus.text, message, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _flowScanStatus.text = message;
+            _lastFlowScanStatusText = message;
         }
 
         private void SelectAnswer(int questionIndex, int answerIndex)
@@ -2484,101 +2979,76 @@ namespace Grapher.UI
             SetPopoverMenuOpen(false);
             ClearFeedback();
             _hasDrawnGraph = false;
+            _hasAppliedDiskCount = false;
             DiskCount = Mathf.Clamp(_defaultDiskCount, MinDiskCount, MaxDiskCount);
             if (_diskSlider != null)
             {
                 _diskSlider.SetValueWithoutNotify(DiskCount);
             }
 
-            if (!EnsureGraphDrawn())
-            {
-                HideGraphLayers();
-                return;
-            }
-
+            EnsureGraphDrawn();
             if (CurrentStep == ARMathUIStep.SelectAxis)
             {
                 SelectedAxis = RotationAxisOption.Ox;
                 UpdateAxisCardsUI();
-                ApplyStep2Layers();
             }
             else if (CurrentStep == ARMathUIStep.ExploreSolid)
             {
                 UpdateDiskCountUI();
                 UpdateViewModeUI();
-                ApplyStep3Layers();
             }
+
+            ApplyCurrentGraphVisibility();
         }
 
-        private void HandleTrackingChanged(bool isTracked)
+        private void CompleteSelectedWorksheetScan(TrackingSnapshot snapshot)
         {
-            if (isTracked)
-            {
-                if (IsScanning && _autoAdvanceWhenTracked)
-                {
-                    CompleteSelectedWorksheetScan();
-                    return;
-                }
-
-                if (_currentFlowScreenIndex == 9)
-                {
-                    ClearFeedback();
-                    ApplyExploreModeToGraph();
-                }
-                else if (_currentFlowScreenIndex == FlowGraphScreenIndex || _currentFlowScreenIndex == FlowRegionsScreenIndex)
-                {
-                    ClearFeedback();
-                    _graphRenderer?.SetLayerVisible(GraphLayer.Curve, true);
-                    _graphRenderer?.SetLayerVisible(GraphLayer.Axes, true);
-                    _graphRenderer?.SetLayerVisible(GraphLayer.Area, true);
-                }
-                else if (CurrentStep != ARMathUIStep.ScanWorksheet)
-                {
-                    ClearFeedback();
-                }
-            }
-            else if (_currentFlowScreenIndex >= FlowGraphScreenIndex || CurrentStep != ARMathUIStep.ScanWorksheet)
-            {
-                ResetAllDragRotationsImmediate();
-                ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
-            }
-            else
-            {
-                ResetAllDragRotationsImmediate();
-            }
-        }
-
-        private void CompleteSelectedWorksheetScan()
-        {
-            if (!IsScanning || !IsSelectedWorksheetTracked)
+            if (!IsScanning || _hasScannedSelectedWorksheet || !snapshot.CanStartOrCompleteFreshScan)
             {
                 return;
             }
 
-            if (!DrawSelectedGraph())
+            // Tắt chờ quét trước khi vẽ để tránh gọi lặp hoặc tự retry mỗi khung hình khi Draw báo lỗi.
+            IsScanning = false;
+            if (!DrawSelectedGraph(snapshot.OriginTransform))
             {
-                IsScanning = false;
+                _hasScannedSelectedWorksheet = false;
+                _hasDrawnGraph = false;
+                ApplyCurrentGraphVisibility();
                 return;
             }
 
             _hasScannedSelectedWorksheet = true;
             _wasTracked = true;
-            IsScanning = false;
             ClearFeedback();
+            SetScanStatusKey(ScanStatusKind.ScanCompleted, _selectedWorksheetId, null);
             SetFlowScanStatus($"Đã nhận diện marker {_selectedWorksheetId}.");
-            HideGraphLayers();
 
             if (_flowScreens != null && _currentFlowScreenIndex == FlowScanScreenIndex)
             {
-                ShowFlowScreen(FlowGraphScreenIndex);
+                if (_directExploreAfterScan)
+                {
+                    _directExploreAfterScan = false;
+                    _flowAxisConfirmed = true;
+                    SelectAxis(RotationAxisOption.Ox);
+                    ShowFlowScreen(FlowExploreScreenIndex);
+                }
+                else
+                {
+                    ShowFlowScreen(FlowGraphScreenIndex);
+                }
             }
             else if (CurrentStep == ARMathUIStep.ScanWorksheet)
             {
                 ShowStep2();
             }
+            else
+            {
+                ApplyCurrentGraphVisibility();
+            }
         }
 
-        private bool DrawSelectedGraph()
+        private bool DrawSelectedGraph(Transform originTransform)
         {
             if (!HasSelectedLesson)
             {
@@ -2593,17 +3063,23 @@ namespace Grapher.UI
                 return false;
             }
 
-            if (_targetOrigin == null)
+            if (!HasTrackingProvider)
             {
                 ShowFeedback($"Không tìm thấy nguồn gốc tọa độ của marker {_selectedWorksheetId}.");
+                return false;
+            }
+
+            if (_worksheetTracking != null && (originTransform == null || !originTransform.gameObject.activeInHierarchy))
+            {
+                ShowFeedback("Không tìm thấy gốc tọa độ hợp lệ của phiếu đang chọn.");
                 return false;
             }
 
             ResetAllDragRotationsImmediate();
             ResetArZoomImmediate();
             var error = string.IsNullOrEmpty(_currentLesson.LowerExpression)
-                ? _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.A, _currentLesson.B, _targetOrigin.OriginTransform)
-                : _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.LowerExpression, _currentLesson.A, _currentLesson.B, _targetOrigin.OriginTransform);
+                ? _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.A, _currentLesson.B, originTransform)
+                : _graphRenderer.Draw(_currentLesson.Expression, _currentLesson.LowerExpression, _currentLesson.A, _currentLesson.B, originTransform);
             if (!string.IsNullOrEmpty(error))
             {
                 ShowFeedback(error);
@@ -2617,7 +3093,9 @@ namespace Grapher.UI
                 Debug.LogError($"Không thể vẽ trục tọa độ {_selectedWorksheetId}: {axesError}", this);
             }
 
+            _activeOriginTransform = originTransform;
             _hasDrawnGraph = true;
+            _hasAppliedDiskCount = false;
             return true;
         }
 
@@ -2634,37 +3112,135 @@ namespace Grapher.UI
                 return true;
             }
 
-            return DrawSelectedGraph();
+            var snapshot = ReadTrackingSnapshot();
+            if (!snapshot.IsMaintained
+                || snapshot.OriginTransform == null
+                || !snapshot.OriginTransform.gameObject.activeInHierarchy)
+            {
+                ApplyCurrentGraphVisibility();
+                return false;
+            }
+
+            return DrawSelectedGraph(snapshot.OriginTransform);
+        }
+
+        /// <summary>
+        /// Hàm trung tâm duy nhất quyết định bật/tắt các lớp đồ thị dựa trên trạng thái hiện tại của ứng dụng.
+        /// </summary>
+        private void ApplyCurrentGraphVisibility()
+        {
+            if (_graphRenderer == null)
+            {
+                _isGraphVisible = false;
+                return;
+            }
+
+            if (!HasSelectedLesson || !_hasScannedSelectedWorksheet || !_hasDrawnGraph || !IsOnGraphDisplayScreen())
+            {
+                SetGraphHiddenForState();
+                return;
+            }
+
+            if (HasTrackingProvider && !ReadTrackingSnapshot().IsMaintained)
+            {
+                SetGraphHiddenForState();
+                return;
+            }
+
+            _isGraphVisible = true;
+
+            if (_currentFlowScreenIndex == FlowExploreScreenIndex)
+            {
+                ApplyExploreModeToGraph();
+            }
+            else if (_currentFlowScreenIndex == FlowGraphScreenIndex || _currentFlowScreenIndex == FlowRegionsScreenIndex)
+            {
+                if (_flowAxisConfirmed)
+                {
+                    ApplyFlowSolidLayers();
+                }
+                else if (_currentFlowScreenIndex == FlowGraphScreenIndex)
+                {
+                    ApplyStep2Layers();
+                }
+                else
+                {
+                    SetGraphHiddenForState();
+                }
+            }
+            else if (CurrentStep == ARMathUIStep.SelectAxis)
+            {
+                ApplyStep2Layers();
+            }
+            else if (CurrentStep == ARMathUIStep.ExploreSolid)
+            {
+                ApplyStep3Layers();
+            }
+            else
+            {
+                SetGraphHiddenForState();
+            }
+
+            SyncHotspotMarkers();
+        }
+
+        private void SetGraphHiddenForState()
+        {
+            _isGraphVisible = false;
+            HideHotspotPopover();
+            HideAllHotspotMarkers();
+            HideGraphLayers();
+            ResetAllDragRotationsImmediate();
+            if (_feedbackBanner?.ClassListContains("feedback-banner--info") == true)
+            {
+                ClearFeedback();
+            }
         }
 
         private void ApplyStep2Layers()
         {
-            if (_graphRenderer == null)
-            {
-                return;
-            }
-
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Area, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Radii, false);
             _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
         }
 
         private void ApplyFlowSolidLayers()
         {
-            if (_graphRenderer == null)
-            {
-                return;
-            }
-
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
             _graphRenderer.SetLayerVisible(GraphLayer.Solid, true);
             _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Radii, false);
             _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
+        }
+
+        private void ApplyDiskStackLayer()
+        {
+            if (!_hasAppliedDiskCount
+                || _lastAppliedDiskCount != DiskCount
+                || !string.Equals(_lastDiskStackLessonId, _selectedWorksheetId, StringComparison.Ordinal))
+            {
+                var error = _graphRenderer.SetDiskCount(DiskCount);
+                if (!string.IsNullOrEmpty(error))
+                {
+                    _hasAppliedDiskCount = false;
+                    _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+                    ShowFeedback(error);
+                    return;
+                }
+
+                _hasAppliedDiskCount = true;
+                _lastAppliedDiskCount = DiskCount;
+                _lastDiskStackLessonId = _selectedWorksheetId;
+                ClearFeedback();
+            }
+
+            _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, true);
         }
 
         private void HideGraphLayers()
@@ -2685,14 +3261,10 @@ namespace Grapher.UI
 
         private void ApplyStep3Layers()
         {
-            if (_graphRenderer == null)
-            {
-                return;
-            }
-
             _graphRenderer.SetLayerVisible(GraphLayer.Curve, true);
             _graphRenderer.SetLayerVisible(GraphLayer.Axes, true);
             _graphRenderer.SetLayerVisible(GraphLayer.CrossSection, false);
+            _graphRenderer.SetLayerVisible(GraphLayer.Radii, false);
 
             switch (ActiveViewMode)
             {
@@ -2708,16 +3280,15 @@ namespace Grapher.UI
                     break;
                 case SolidViewMode.Disks:
                     _graphRenderer.SetLayerVisible(GraphLayer.Area, false);
-                    _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
-                    var error = _graphRenderer.SetDiskCount(DiskCount);
-                    if (!string.IsNullOrEmpty(error))
+                    if (!SupportsDiskStackForCurrentLesson)
                     {
-                        ShowFeedback(error);
                         _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, false);
+                        _graphRenderer.SetLayerVisible(GraphLayer.Solid, true);
                     }
                     else
                     {
-                        _graphRenderer.SetLayerVisible(GraphLayer.DiskStack, true);
+                        _graphRenderer.SetLayerVisible(GraphLayer.Solid, false);
+                        ApplyDiskStackLayer();
                     }
                     break;
             }
@@ -2726,7 +3297,6 @@ namespace Grapher.UI
         private void UpdateAxisCardsUI()
         {
             SetClass(_cardOx, AxisSelectedClass, SelectedAxis == RotationAxisOption.Ox);
-            SetClass(_cardOy, AxisSelectedClass, SelectedAxis == RotationAxisOption.Oy);
         }
 
         private void UpdateDiskCountUI()
@@ -2748,11 +3318,18 @@ namespace Grapher.UI
 
         private void UpdateViewModeUI()
         {
+            var supportsDisks = SupportsDiskStackForCurrentLesson;
+            if (!supportsDisks && ActiveViewMode == SolidViewMode.Disks)
+            {
+                ActiveViewMode = SolidViewMode.Solid;
+            }
+
             SetClass(_tabArea, SegmentActiveClass, ActiveViewMode == SolidViewMode.Area);
             SetClass(_tabSolid, SegmentActiveClass, ActiveViewMode == SolidViewMode.Solid);
-            SetClass(_tabDisks, SegmentActiveClass, ActiveViewMode == SolidViewMode.Disks);
+            SetClass(_tabDisks, SegmentActiveClass, supportsDisks && ActiveViewMode == SolidViewMode.Disks);
+            SetElementVisible(_tabDisks, supportsDisks);
 
-            var isDiskMode = ActiveViewMode == SolidViewMode.Disks;
+            var isDiskMode = supportsDisks && ActiveViewMode == SolidViewMode.Disks;
             SetElementVisible(_diskControls, isDiskMode);
             SetElementVisible(_modeHintCard, !isDiskMode);
 
@@ -2812,7 +3389,7 @@ namespace Grapher.UI
                 candidate = _graphRendererSource.transform;
             }
 
-            if (candidate != null && _targetOrigin != null && candidate == _targetOrigin.OriginTransform)
+            if (IsTrackingOriginTransform(candidate))
             {
                 _rotatableGraphTransform = null;
                 return;
@@ -2825,6 +3402,15 @@ namespace Grapher.UI
         {
             _regionsArDragSurface = _root.Q<VisualElement>("regions-ar-drag-surface");
             _exploreArDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+            _regionsHotspotOverlay = _root.Q<VisualElement>("regions-hotspot-overlay");
+            _exploreHotspotOverlay = _root.Q<VisualElement>("explore-hotspot-overlay");
+            _hotspotPopover = _root.Q<VisualElement>("hotspot-popover");
+            _hotspotPopoverText = _root.Q<Label>("hotspot-popover-text");
+
+            _rootPointerDownCallback ??= HandleRootPointerDown;
+            _hotspotPopoverGeometryCallback ??= HandleHotspotPopoverGeometryChanged;
+            _root.RegisterCallback(_rootPointerDownCallback, TrickleDown.TrickleDown);
+            _hotspotPopover?.RegisterCallback(_hotspotPopoverGeometryCallback);
 
             _arPointerDownCallback ??= HandleArPointerDown;
             _arPointerMoveCallback ??= HandleArPointerMove;
@@ -2835,36 +3421,6 @@ namespace Grapher.UI
 
             RegisterArSurface(_regionsArDragSurface);
             RegisterArSurface(_exploreArDragSurface);
-
-            _regionsPlotTargets = new[]
-            {
-                _root.Q<VisualElement>("regions-ws01-plot"),
-                _root.Q<VisualElement>("regions-ws02-plot"),
-                _root.Q<VisualElement>("regions-ws03-plot"),
-            };
-            _regionsPlotCanvases = new[]
-            {
-                _regionsWs01Canvas,
-                _regionsWs02Canvas,
-                _regionsWs03Canvas,
-            };
-
-            _canvasPointerDownCallback ??= HandleCanvasPointerDown;
-            _canvasPointerMoveCallback ??= HandleCanvasPointerMove;
-            _canvasPointerUpCallback ??= HandleCanvasPointerUp;
-            _canvasPointerCancelCallback ??= HandleCanvasPointerCancel;
-            _canvasPointerCaptureOutCallback ??= HandleCanvasPointerCaptureOut;
-
-            for (var i = 0; i < _regionsPlotTargets.Length; i++)
-            {
-                var plot = _regionsPlotTargets[i];
-                if (plot == null) continue;
-                plot.RegisterCallback(_canvasPointerDownCallback);
-                plot.RegisterCallback(_canvasPointerMoveCallback);
-                plot.RegisterCallback(_canvasPointerUpCallback);
-                plot.RegisterCallback(_canvasPointerCancelCallback);
-                plot.RegisterCallback(_canvasPointerCaptureOutCallback);
-            }
         }
 
         private void RegisterArSurface(VisualElement surface)
@@ -2883,27 +3439,27 @@ namespace Grapher.UI
             UnregisterArSurface(_regionsArDragSurface);
             UnregisterArSurface(_exploreArDragSurface);
 
-            if (_regionsPlotTargets != null && _canvasPointerDownCallback != null)
+            if (_root != null && _rootPointerDownCallback != null)
             {
-                for (var i = 0; i < _regionsPlotTargets.Length; i++)
-                {
-                    var plot = _regionsPlotTargets[i];
-                    if (plot == null) continue;
-                    plot.UnregisterCallback(_canvasPointerDownCallback);
-                    plot.UnregisterCallback(_canvasPointerMoveCallback);
-                    plot.UnregisterCallback(_canvasPointerUpCallback);
-                    plot.UnregisterCallback(_canvasPointerCancelCallback);
-                    plot.UnregisterCallback(_canvasPointerCaptureOutCallback);
-                }
+                _root.UnregisterCallback(_rootPointerDownCallback, TrickleDown.TrickleDown);
             }
 
+            if (_hotspotPopover != null && _hotspotPopoverGeometryCallback != null)
+            {
+                _hotspotPopover.UnregisterCallback(_hotspotPopoverGeometryCallback);
+            }
+
+            HideHotspotPopover();
+            _hotspotPopover = null;
+            _hotspotPopoverText = null;
+            ClearHotspotOverlay(_regionsHotspotOverlay, _regionsHotspotMarkers);
+            ClearHotspotOverlay(_exploreHotspotOverlay, _exploreHotspotMarkers);
+            _regionsHotspotOverlay = null;
+            _exploreHotspotOverlay = null;
+            _selectedHotspotIndex = -1;
             _regionsArDragSurface = null;
             _exploreArDragSurface = null;
-            _regionsPlotTargets = null;
-            _regionsPlotCanvases = null;
             _activeArDragSurface = null;
-            _activeCanvasPlot = null;
-            _activeCanvasElement = null;
         }
 
         private void UnregisterArSurface(VisualElement surface)
@@ -2935,7 +3491,7 @@ namespace Grapher.UI
                 return;
             }
 
-            if (_targetOrigin != null && _rotatableGraphTransform == _targetOrigin.OriginTransform)
+            if (IsTrackingOriginTransform(_rotatableGraphTransform))
             {
                 return;
             }
@@ -2952,12 +3508,13 @@ namespace Grapher.UI
                 return;
             }
 
-            if (_targetOrigin != null && _rotatableGraphTransform == _targetOrigin.OriginTransform)
+            if (IsTrackingOriginTransform(_rotatableGraphTransform))
             {
                 return;
             }
 
             _rotatableGraphTransform.localScale = _graphBaseLocalScale * _arZoomScale;
+            SyncHotspotMarkers();
         }
 
         private void HandleArPointerDown(PointerDownEvent evt)
@@ -2966,14 +3523,14 @@ namespace Grapher.UI
             if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse && evt.button != 0) return;
 
             var surface = evt.currentTarget as VisualElement;
-            if (!IsValidArDragSurfaceForCurrentScreen(surface) || !IsSelectedWorksheetTracked) return;
+            if (!IsValidArDragSurfaceForCurrentScreen(surface) || !CanInteractWithArModel) return;
 
             var pointerPos = new Vector2(evt.position.x, evt.position.y);
 
             if (_activeArPointerId < 0)
             {
                 if (!_hasGraphBasePose && _rotatableGraphTransform != null
-                    && (_targetOrigin == null || _rotatableGraphTransform != _targetOrigin.OriginTransform))
+                    && !IsTrackingOriginTransform(_rotatableGraphTransform))
                 {
                     _graphBaseLocalRotation = _rotatableGraphTransform.localRotation;
                     _hasGraphBasePose = true;
@@ -3000,6 +3557,11 @@ namespace Grapher.UI
                 _isArDragging = false;
                 _isArReturning = false;
                 _arTapCandidate = false;
+                if (_isHotspotPopoverVisible)
+                {
+                    HideHotspotPopover();
+                }
+
                 _secondaryArPointerId = evt.pointerId;
                 _secondaryArPointerPosition = pointerPos;
                 _isArPinching = true;
@@ -3016,6 +3578,15 @@ namespace Grapher.UI
         private void HandleArPointerMove(PointerMoveEvent evt)
         {
             if (evt == null) return;
+            if (!CanInteractWithArModel)
+            {
+                if (_isArDragging || _isArPinching)
+                {
+                    ResetAllDragRotationsImmediate();
+                }
+
+                return;
+            }
 
             if (_isArPinching)
             {
@@ -3058,6 +3629,11 @@ namespace Grapher.UI
             if ((_arPointerPosition - _arTapStartPosition).sqrMagnitude
                 > ArTapMovementThreshold * ArTapMovementThreshold)
             {
+                if (_arTapCandidate && _isHotspotPopoverVisible)
+                {
+                    HideHotspotPopover();
+                }
+
                 _arTapCandidate = false;
             }
 
@@ -3080,7 +3656,8 @@ namespace Grapher.UI
         {
             if (evt == null) return;
             var pointerPosition = new Vector2(evt.position.x, evt.position.y);
-            if (_arTapCandidate
+            if (CanInteractWithArModel
+                && _arTapCandidate
                 && !_isArPinching
                 && evt.pointerId == _activeArPointerId
                 && evt.currentTarget == _activeArDragSurface
@@ -3162,7 +3739,12 @@ namespace Grapher.UI
             if (evt == null || Mathf.Approximately(evt.delta.y, 0f)) return;
 
             var surface = evt.currentTarget as VisualElement;
-            if (!IsValidArDragSurfaceForCurrentScreen(surface) || !IsSelectedWorksheetTracked) return;
+            if (!IsValidArDragSurfaceForCurrentScreen(surface) || !CanInteractWithArModel) return;
+
+            if (_isHotspotPopoverVisible)
+            {
+                HideHotspotPopover();
+            }
 
             EnsureGraphBaseScaleCaptured();
             var factor = 1f - Mathf.Clamp(evt.delta.y, -5f, 5f) * WheelZoomSensitivity;
@@ -3172,7 +3754,7 @@ namespace Grapher.UI
 
         private void ShowHotspotAt(Vector2 panelPosition)
         {
-            if (_root?.panel == null)
+            if (!CanInteractWithArModel || _root?.panel == null)
             {
                 return;
             }
@@ -3198,6 +3780,7 @@ namespace Grapher.UI
 
             var bestDistanceSquared = HotspotHitRadius * HotspotHitRadius;
             var closestHotspot = default(HotspotInfo);
+            var closestIndex = -1;
             var hasClosestHotspot = false;
             IReadOnlyList<HotspotInfo> hotspots = provider.GetHotspots();
             if (hotspots == null)
@@ -3206,8 +3789,9 @@ namespace Grapher.UI
                 return;
             }
 
-            foreach (var hotspot in hotspots)
+            for (var i = 0; i < hotspots.Count; i++)
             {
+                var hotspot = hotspots[i];
                 var worldPosition = provider.Space.TransformPoint(hotspot.LocalPosition);
                 var projectedPosition = camera.WorldToScreenPoint(worldPosition);
                 if (projectedPosition.z <= 0f)
@@ -3227,20 +3811,385 @@ namespace Grapher.UI
 
                 bestDistanceSquared = distanceSquared;
                 closestHotspot = hotspot;
+                closestIndex = i;
                 hasClosestHotspot = true;
             }
 
             if (hasClosestHotspot)
             {
+                _selectedHotspotIndex = closestIndex;
                 var message = FormatHotspotMessage(closestHotspot);
                 if (!string.IsNullOrEmpty(message))
                 {
-                    ShowFeedback(message, false);
+                    ShowHotspotPopover(message, panelPosition);
                 }
+                else
+                {
+                    HideHotspotPopover();
+                }
+
+                SyncHotspotMarkers();
             }
-            else if (_feedbackBanner?.ClassListContains("feedback-banner--info") == true)
+            else
             {
-                ClearFeedback();
+                HideHotspotPopover();
+            }
+        }
+
+        private void ShowHotspotPopover(string message, Vector2 panelPosition)
+        {
+            if (_hotspotPopover == null || _hotspotPopoverText == null || string.IsNullOrEmpty(message))
+            {
+                HideHotspotPopover();
+                return;
+            }
+
+            _hotspotPopoverAnchorPanelPos = panelPosition;
+            _hotspotPopoverText.text = message;
+            _isHotspotPopoverVisible = true;
+            PositionHotspotPopover(panelPosition);
+            SetElementVisible(_hotspotPopover, true);
+        }
+
+        private void HideHotspotPopover()
+        {
+            _isHotspotPopoverVisible = false;
+            if (_hotspotPopoverText != null)
+            {
+                _hotspotPopoverText.text = string.Empty;
+            }
+
+            SetElementVisible(_hotspotPopover, false);
+            if (_selectedHotspotIndex != -1)
+            {
+                _selectedHotspotIndex = -1;
+                SyncHotspotMarkers();
+            }
+        }
+
+        private void PositionHotspotPopover(Vector2 anchorPanelPos)
+        {
+            if (_root == null || _hotspotPopover == null)
+            {
+                return;
+            }
+
+            var hasRootLayout = _root.layout.width > 0f && _root.layout.height > 0f;
+            if (!hasRootLayout)
+            {
+                _hotspotPopover.style.left = anchorPanelPos.x;
+                _hotspotPopover.style.top = anchorPanelPos.y;
+                return;
+            }
+
+            var localAnchor = _root.WorldToLocal(anchorPanelPos);
+            var cardWidth = _hotspotPopover.resolvedStyle.width;
+            if (float.IsNaN(cardWidth) || cardWidth <= 1f)
+            {
+                cardWidth = 360f;
+            }
+
+            var cardHeight = _hotspotPopover.resolvedStyle.height;
+            if (float.IsNaN(cardHeight) || cardHeight <= 1f)
+            {
+                cardHeight = 96f;
+            }
+
+            const float margin = 20f;
+            const float verticalOffset = 36f;
+
+            var left = localAnchor.x - cardWidth * 0.5f;
+            var maxLeft = Mathf.Max(margin, _root.layout.width - cardWidth - margin);
+            left = Mathf.Clamp(left, margin, maxLeft);
+
+            var top = localAnchor.y - cardHeight - verticalOffset;
+            if (top < margin)
+            {
+                top = localAnchor.y + verticalOffset;
+            }
+
+            var maxTop = Mathf.Max(margin, _root.layout.height - cardHeight - margin);
+            top = Mathf.Clamp(top, margin, maxTop);
+
+            _hotspotPopover.style.left = left;
+            _hotspotPopover.style.top = top;
+        }
+
+        private void HandleHotspotPopoverGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (_isHotspotPopoverVisible)
+            {
+                PositionHotspotPopover(_hotspotPopoverAnchorPanelPos);
+            }
+        }
+
+        private void HandleRootPointerDown(PointerDownEvent evt)
+        {
+            if (!_isHotspotPopoverVisible)
+            {
+                return;
+            }
+
+            if (IsInsideActiveArDragSurface(evt?.target as VisualElement))
+            {
+                return;
+            }
+
+            HideHotspotPopover();
+        }
+
+        private bool IsInsideActiveArDragSurface(VisualElement element)
+        {
+            if (element == null)
+            {
+                return false;
+            }
+
+            VisualElement activeSurface = null;
+            if (_currentFlowScreenIndex == FlowRegionsScreenIndex)
+            {
+                activeSurface = _regionsArDragSurface;
+            }
+            else if (_currentFlowScreenIndex == FlowExploreScreenIndex)
+            {
+                activeSurface = _exploreArDragSurface;
+            }
+
+            return activeSurface != null && (element == activeSurface || activeSurface.Contains(element));
+        }
+
+        public void SyncHotspotMarkers()
+        {
+            VisualElement activeOverlay;
+            VisualElement inactiveOverlay;
+            List<HotspotMarkerView> activePool;
+
+            if (_currentFlowScreenIndex == FlowRegionsScreenIndex)
+            {
+                activeOverlay = _regionsHotspotOverlay;
+                inactiveOverlay = _exploreHotspotOverlay;
+                activePool = _regionsHotspotMarkers;
+            }
+            else if (_currentFlowScreenIndex == FlowExploreScreenIndex)
+            {
+                activeOverlay = _exploreHotspotOverlay;
+                inactiveOverlay = _regionsHotspotOverlay;
+                activePool = _exploreHotspotMarkers;
+            }
+            else
+            {
+                HideAllHotspotMarkers();
+                return;
+            }
+
+            SetElementVisible(inactiveOverlay, false);
+
+            if (activeOverlay == null
+                || !CanInteractWithArModel
+                || _root?.panel == null
+                || !(_graphRenderer is IHotspotProvider provider)
+                || provider.Space == null)
+            {
+                SetElementVisible(activeOverlay, false);
+                return;
+            }
+
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                SetElementVisible(activeOverlay, false);
+                return;
+            }
+
+            var hotspots = provider.GetHotspots();
+            if (hotspots == null || hotspots.Count == 0)
+            {
+                _selectedHotspotIndex = -1;
+                SetElementVisible(activeOverlay, false);
+                return;
+            }
+
+            if (_selectedHotspotIndex >= hotspots.Count)
+            {
+                _selectedHotspotIndex = -1;
+            }
+
+            var hasLayout = activeOverlay.layout.width > 0f && activeOverlay.layout.height > 0f;
+            var visibleCount = 0;
+
+            for (var i = 0; i < hotspots.Count; i++)
+            {
+                if (i >= activePool.Count)
+                {
+                    var created = CreateHotspotMarker();
+                    activePool.Add(created);
+                    activeOverlay.Add(created.Root);
+                }
+
+                var marker = activePool[i];
+                var hotspot = hotspots[i];
+                var worldPosition = provider.Space.TransformPoint(hotspot.LocalPosition);
+                var projectedPosition = camera.WorldToScreenPoint(worldPosition);
+                if (projectedPosition.z <= 0f)
+                {
+                    SetElementVisible(marker.Root, false);
+                    continue;
+                }
+
+                var panelPosition = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel,
+                    worldPosition,
+                    camera);
+                var localPosition = hasLayout ? activeOverlay.WorldToLocal(panelPosition) : panelPosition;
+
+                if (hasLayout
+                    && (float.IsNaN(localPosition.x)
+                        || float.IsNaN(localPosition.y)
+                        || localPosition.x < 0f
+                        || localPosition.x > activeOverlay.layout.width
+                        || localPosition.y < 0f
+                        || localPosition.y > activeOverlay.layout.height))
+                {
+                    SetElementVisible(marker.Root, false);
+                    continue;
+                }
+
+                marker.Root.style.left = localPosition.x;
+                marker.Root.style.top = localPosition.y;
+
+                var dataChanged = !marker.HasCachedData
+                    || marker.CachedKind != hotspot.Kind
+                    || !string.Equals(marker.CachedExpression, hotspot.Expression, StringComparison.Ordinal)
+                    || !marker.CachedValue.Equals(hotspot.Value);
+
+                if (dataChanged)
+                {
+                    ApplyHotspotKindClass(marker.Root, hotspot.Kind);
+                    marker.Label.text = FormatHotspotTag(hotspot);
+                    marker.HasCachedData = true;
+                    marker.CachedKind = hotspot.Kind;
+                    marker.CachedExpression = hotspot.Expression;
+                    marker.CachedValue = hotspot.Value;
+                }
+
+                var isSelected = i == _selectedHotspotIndex;
+                if (marker.CachedSelected != isSelected || !marker.HasCachedData)
+                {
+                    SetClass(marker.Root, "hotspot-marker--selected", isSelected);
+                    marker.CachedSelected = isSelected;
+                }
+
+                SetElementVisible(marker.Root, true);
+                visibleCount++;
+            }
+
+            for (var i = hotspots.Count; i < activePool.Count; i++)
+            {
+                SetElementVisible(activePool[i].Root, false);
+            }
+
+            SetElementVisible(activeOverlay, visibleCount > 0);
+        }
+
+        private void HideAllHotspotMarkers()
+        {
+            SetElementVisible(_regionsHotspotOverlay, false);
+            SetElementVisible(_exploreHotspotOverlay, false);
+        }
+
+        private static void ClearHotspotOverlay(VisualElement overlay, List<HotspotMarkerView> pool)
+        {
+            if (pool != null)
+            {
+                for (var i = 0; i < pool.Count; i++)
+                {
+                    pool[i].Root?.RemoveFromHierarchy();
+                }
+
+                pool.Clear();
+            }
+
+            SetElementVisible(overlay, false);
+        }
+
+        private static HotspotMarkerView CreateHotspotMarker()
+        {
+            var root = new VisualElement { pickingMode = PickingMode.Ignore };
+            root.AddToClassList("hotspot-marker");
+
+            var ring = new VisualElement { pickingMode = PickingMode.Ignore };
+            ring.AddToClassList("hotspot-marker-ring");
+
+            var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+            dot.AddToClassList("hotspot-marker-dot");
+
+            var tag = new VisualElement { pickingMode = PickingMode.Ignore };
+            tag.AddToClassList("hotspot-marker-tag");
+
+            var label = new Label { pickingMode = PickingMode.Ignore };
+            label.AddToClassList("hotspot-marker-label");
+
+            tag.Add(label);
+            root.Add(ring);
+            root.Add(dot);
+            root.Add(tag);
+
+            return new HotspotMarkerView
+            {
+                Root = root,
+                Ring = ring,
+                Dot = dot,
+                Tag = tag,
+                Label = label
+            };
+        }
+
+        private static void ApplyHotspotKindClass(VisualElement markerRoot, HotspotKind kind)
+        {
+            markerRoot.RemoveFromClassList("hotspot-marker--curve");
+            markerRoot.RemoveFromClassList("hotspot-marker--lower-curve");
+            markerRoot.RemoveFromClassList("hotspot-marker--bound");
+            markerRoot.RemoveFromClassList("hotspot-marker--outer-radius");
+            markerRoot.RemoveFromClassList("hotspot-marker--inner-radius");
+
+            switch (kind)
+            {
+                case HotspotKind.Curve:
+                    markerRoot.AddToClassList("hotspot-marker--curve");
+                    break;
+                case HotspotKind.LowerCurve:
+                    markerRoot.AddToClassList("hotspot-marker--lower-curve");
+                    break;
+                case HotspotKind.LowerBound:
+                case HotspotKind.UpperBound:
+                    markerRoot.AddToClassList("hotspot-marker--bound");
+                    break;
+                case HotspotKind.OuterRadius:
+                    markerRoot.AddToClassList("hotspot-marker--outer-radius");
+                    break;
+                case HotspotKind.InnerRadius:
+                    markerRoot.AddToClassList("hotspot-marker--inner-radius");
+                    break;
+            }
+        }
+
+        private static string FormatHotspotTag(HotspotInfo hotspot)
+        {
+            switch (hotspot.Kind)
+            {
+                case HotspotKind.Curve:
+                case HotspotKind.LowerCurve:
+                    return $"y = {FormatMathExpression(hotspot.Expression)}";
+                case HotspotKind.LowerBound:
+                    return $"a = {FormatMathNumber(hotspot.Value)}";
+                case HotspotKind.UpperBound:
+                    return $"b = {FormatMathNumber(hotspot.Value)}";
+                case HotspotKind.OuterRadius:
+                    return $"R = {FormatMathNumber(hotspot.Value)}";
+                case HotspotKind.InnerRadius:
+                    return $"r = {FormatMathNumber(hotspot.Value)}";
+                default:
+                    return string.Empty;
             }
         }
 
@@ -3799,152 +4748,32 @@ namespace Grapher.UI
             }
         }
 
-        private void HandleCanvasPointerDown(PointerDownEvent evt)
-        {
-            if (evt == null || _isCanvasDragging || _currentFlowScreenIndex != FlowRegionsScreenIndex) return;
-            if (evt.pointerType == UnityEngine.UIElements.PointerType.mouse && evt.button != 0) return;
-
-            var plot = evt.currentTarget as VisualElement;
-            if (plot == null || plot.ClassListContains(HiddenClass) || _regionsPlotTargets == null || _regionsPlotCanvases == null) return;
-
-            VisualElement canvas = null;
-            for (var i = 0; i < _regionsPlotTargets.Length; i++)
-            {
-                if (_regionsPlotTargets[i] == plot)
-                {
-                    canvas = _regionsPlotCanvases[i];
-                    break;
-                }
-            }
-
-            if (canvas == null) return;
-
-            _isCanvasDragging = true;
-            _isCanvasReturning = false;
-            _activeCanvasPointerId = evt.pointerId;
-            _activeCanvasPlot = plot;
-            _activeCanvasElement = canvas;
-            _canvasDragStartX = evt.position.x;
-            _canvasDragStartDegrees = _canvasDragDegrees;
-            plot.CapturePointer(evt.pointerId);
-            evt.StopPropagation();
-        }
-
-        private void HandleCanvasPointerMove(PointerMoveEvent evt)
-        {
-            if (!_isCanvasDragging || evt == null || evt.pointerId != _activeCanvasPointerId || _activeCanvasElement == null) return;
-
-            var deltaX = evt.position.x - _canvasDragStartX;
-            _canvasDragDegrees = Mathf.Clamp(
-                _canvasDragStartDegrees + deltaX * DragRotationSensitivity,
-                -MaxCanvasDragDegrees,
-                MaxCanvasDragDegrees);
-            ApplyCanvasDragRotation(_activeCanvasElement, _canvasDragDegrees);
-            evt.StopPropagation();
-        }
-
-        private void HandleCanvasPointerUp(PointerUpEvent evt)
-        {
-            if (!_isCanvasDragging || evt == null || evt.pointerId != _activeCanvasPointerId) return;
-            FinishCanvasDrag();
-            evt.StopPropagation();
-        }
-
-        private void HandleCanvasPointerCancel(PointerCancelEvent evt)
-        {
-            if (!_isCanvasDragging || evt == null || evt.pointerId != _activeCanvasPointerId) return;
-            FinishCanvasDrag();
-            evt.StopPropagation();
-        }
-
-        private void HandleCanvasPointerCaptureOut(PointerCaptureOutEvent evt)
-        {
-            if (!_isCanvasDragging) return;
-            if (evt != null && evt.currentTarget as VisualElement != _activeCanvasPlot) return;
-            FinishCanvasDrag();
-        }
-
-        private void FinishCanvasDrag()
-        {
-            var plot = _activeCanvasPlot;
-            var pointerId = _activeCanvasPointerId;
-            _isCanvasDragging = false;
-            _activeCanvasPointerId = -1;
-            _activeCanvasPlot = null;
-
-            if (plot != null && pointerId >= 0 && plot.HasPointerCapture(pointerId))
-            {
-                plot.ReleasePointer(pointerId);
-            }
-
-            if (!Mathf.Approximately(_canvasDragDegrees, 0f))
-            {
-                _isCanvasReturning = true;
-                _canvasReturnElapsed = 0f;
-                _canvasReturnStartDegrees = _canvasDragDegrees;
-            }
-            else if (_activeCanvasElement != null)
-            {
-                ApplyCanvasDragRotation(_activeCanvasElement, 0f);
-                _activeCanvasElement = null;
-            }
-        }
-
         /// <summary>
         /// Cập nhật chuyển động hồi về góc ban đầu sau khi người dùng nhấc tay.
         /// </summary>
         public void StepDragReturn(float deltaTime)
         {
-            if ((!_isArReturning && !_isCanvasReturning) || deltaTime <= 0f)
+            if (!_isArReturning || deltaTime <= 0f)
             {
                 return;
             }
 
-            if (_isArReturning)
+            _arReturnElapsed += deltaTime;
+            var t = Mathf.Clamp01(_arReturnElapsed / DragReturnDurationSeconds);
+            var inv = 1f - t;
+            var eased = 1f - inv * inv * inv;
+            if (t >= 1f)
             {
-                _arReturnElapsed += deltaTime;
-                var t = Mathf.Clamp01(_arReturnElapsed / DragReturnDurationSeconds);
-                var inv = 1f - t;
-                var eased = 1f - inv * inv * inv;
-                if (t >= 1f)
-                {
-                    _dragYawDegrees = 0f;
-                    _dragPitchDegrees = 0f;
-                    _isArReturning = false;
-                    RestoreBaseGraphPose();
-                }
-                else
-                {
-                    _dragYawDegrees = Mathf.Lerp(_arReturnStartYaw, 0f, eased);
-                    _dragPitchDegrees = Mathf.Lerp(_arReturnStartPitch, 0f, eased);
-                    ApplyArDragRotation();
-                }
+                _dragYawDegrees = 0f;
+                _dragPitchDegrees = 0f;
+                _isArReturning = false;
+                RestoreBaseGraphPose();
             }
-
-            if (_isCanvasReturning)
+            else
             {
-                _canvasReturnElapsed += deltaTime;
-                var t = Mathf.Clamp01(_canvasReturnElapsed / DragReturnDurationSeconds);
-                var inv = 1f - t;
-                var eased = 1f - inv * inv * inv;
-                if (t >= 1f)
-                {
-                    _canvasDragDegrees = 0f;
-                    _isCanvasReturning = false;
-                    if (_activeCanvasElement != null)
-                    {
-                        ApplyCanvasDragRotation(_activeCanvasElement, 0f);
-                        _activeCanvasElement = null;
-                    }
-                }
-                else
-                {
-                    _canvasDragDegrees = Mathf.Lerp(_canvasReturnStartDegrees, 0f, eased);
-                    if (_activeCanvasElement != null)
-                    {
-                        ApplyCanvasDragRotation(_activeCanvasElement, _canvasDragDegrees);
-                    }
-                }
+                _dragYawDegrees = Mathf.Lerp(_arReturnStartYaw, 0f, eased);
+                _dragPitchDegrees = Mathf.Lerp(_arReturnStartPitch, 0f, eased);
+                ApplyArDragRotation();
             }
         }
 
@@ -3955,7 +4784,7 @@ namespace Grapher.UI
                 return;
             }
 
-            if (_targetOrigin != null && _rotatableGraphTransform == _targetOrigin.OriginTransform)
+            if (IsTrackingOriginTransform(_rotatableGraphTransform))
             {
                 return;
             }
@@ -3963,12 +4792,13 @@ namespace Grapher.UI
             var yawRotation = Quaternion.AngleAxis(_dragYawDegrees, Vector3.up);
             var pitchRotation = Quaternion.AngleAxis(_dragPitchDegrees, Vector3.right);
             _rotatableGraphTransform.localRotation = _graphBaseLocalRotation * yawRotation * pitchRotation;
+            SyncHotspotMarkers();
         }
 
         private void RestoreBaseGraphPose()
         {
             if (_hasGraphBasePose && _rotatableGraphTransform != null
-                && (_targetOrigin == null || _rotatableGraphTransform != _targetOrigin.OriginTransform))
+                && !IsTrackingOriginTransform(_rotatableGraphTransform))
             {
                 _rotatableGraphTransform.localRotation = _graphBaseLocalRotation;
             }
@@ -3976,16 +4806,10 @@ namespace Grapher.UI
             _hasGraphBasePose = false;
         }
 
-        private static void ApplyCanvasDragRotation(VisualElement canvas, float degrees)
-        {
-            if (canvas == null) return;
-            canvas.style.rotate = new StyleRotate(new Rotate(new Angle(degrees, AngleUnit.Degree)));
-        }
-
         private void ResetArZoomImmediate()
         {
             if (_hasGraphBaseScale && _rotatableGraphTransform != null
-                && (_targetOrigin == null || _rotatableGraphTransform != _targetOrigin.OriginTransform))
+                && !IsTrackingOriginTransform(_rotatableGraphTransform))
             {
                 _rotatableGraphTransform.localScale = _graphBaseLocalScale;
             }
@@ -4019,24 +4843,9 @@ namespace Grapher.UI
                 surface.ReleasePointer(secondaryPointerId);
             }
 
-            if (_activeCanvasPlot != null && _activeCanvasPointerId >= 0 && _activeCanvasPlot.HasPointerCapture(_activeCanvasPointerId))
-            {
-                _activeCanvasPlot.ReleasePointer(_activeCanvasPointerId);
-            }
-
             _dragYawDegrees = 0f;
             _dragPitchDegrees = 0f;
             RestoreBaseGraphPose();
-
-            _isCanvasDragging = false;
-            _isCanvasReturning = false;
-            _activeCanvasPointerId = -1;
-            _activeCanvasPlot = null;
-            _activeCanvasElement = null;
-            _canvasDragDegrees = 0f;
-            ApplyCanvasDragRotation(_regionsWs01Canvas, 0f);
-            ApplyCanvasDragRotation(_regionsWs02Canvas, 0f);
-            ApplyCanvasDragRotation(_regionsWs03Canvas, 0f);
         }
     }
 }

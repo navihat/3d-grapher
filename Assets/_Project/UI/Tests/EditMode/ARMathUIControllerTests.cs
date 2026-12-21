@@ -11,9 +11,18 @@ namespace Grapher.UI.Tests
     public class ARMathUIControllerTests
     {
         private const string UxmlPath = "Assets/_Project/UI/Toolkit/ARMathUI.uxml";
+        private static readonly string[] CompletionPrefsKeys =
+        {
+            "Grapher.UI.LessonCompleted.WS-01",
+            "Grapher.UI.LessonCompleted.WS-02",
+            "Grapher.UI.LessonCompleted.WS-03"
+        };
 
+        private bool[] _hadSavedCompletionPrefs;
+        private int[] _savedCompletionPrefs;
         private GameObject _hostObject;
         private GameObject _documentObject;
+        private GameObject _defaultOriginObject;
         private PanelSettings _panelSettings;
         private ARMathUIController _controller;
         private VisualElement _root;
@@ -23,6 +32,18 @@ namespace Grapher.UI.Tests
         [SetUp]
         public void SetUp()
         {
+            _hadSavedCompletionPrefs = new bool[CompletionPrefsKeys.Length];
+            _savedCompletionPrefs = new int[CompletionPrefsKeys.Length];
+            for (var i = 0; i < CompletionPrefsKeys.Length; i++)
+            {
+                var key = CompletionPrefsKeys[i];
+                _hadSavedCompletionPrefs[i] = PlayerPrefs.HasKey(key);
+                _savedCompletionPrefs[i] = PlayerPrefs.GetInt(key, 0);
+                PlayerPrefs.DeleteKey(key);
+            }
+
+            PlayerPrefs.Save();
+
             var tree = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(UxmlPath);
             Assert.That(tree, Is.Not.Null, $"Không tìm thấy {UxmlPath}");
 
@@ -38,8 +59,9 @@ namespace Grapher.UI.Tests
             Assert.That(_root.panel, Is.Not.Null, "Cây UI chưa được gắn vào panel");
 
             _hostObject = new GameObject("ARMathUIControllerTest");
+            _defaultOriginObject = new GameObject("DefaultWorksheetOrigin");
             _controller = _hostObject.AddComponent<ARMathUIController>();
-            _targetOrigin = new FakeTargetOrigin();
+            _targetOrigin = new FakeTargetOrigin(_defaultOriginObject.transform);
             _graphRenderer = new FakeGraphRenderer();
             _controller.SetDependencies(_targetOrigin, _graphRenderer);
             _controller.Bind(_root);
@@ -49,9 +71,28 @@ namespace Grapher.UI.Tests
         public void TearDown()
         {
             _controller.Unbind();
+            Object.DestroyImmediate(_defaultOriginObject);
             Object.DestroyImmediate(_hostObject);
             Object.DestroyImmediate(_documentObject);
             Object.DestroyImmediate(_panelSettings);
+
+            if (_hadSavedCompletionPrefs != null)
+            {
+                for (var i = 0; i < CompletionPrefsKeys.Length; i++)
+                {
+                    var key = CompletionPrefsKeys[i];
+                    if (_hadSavedCompletionPrefs[i])
+                    {
+                        PlayerPrefs.SetInt(key, _savedCompletionPrefs[i]);
+                    }
+                    else
+                    {
+                        PlayerPrefs.DeleteKey(key);
+                    }
+                }
+
+                PlayerPrefs.Save();
+            }
         }
 
         [Test]
@@ -72,7 +113,7 @@ namespace Grapher.UI.Tests
         [Test]
         public void ScanScreen_UsesCameraViewportWithoutMockWorksheetOverlay()
         {
-            Assert.That(_root.Q<VisualElement>("scan-viewport"), Is.Not.Null);
+            Assert.That(_root.Q<VisualElement>(className: "scan-viewport"), Is.Not.Null);
             Assert.That(_root.Q<VisualElement>(className: "worksheet-preview"), Is.Null);
         }
 
@@ -116,12 +157,12 @@ namespace Grapher.UI.Tests
             Assert.That(_controller.IsScanning, Is.True);
             Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
             AssertFlowScreen("screen-scan-worksheet");
-            _controller.SendMessage("Update");
+            _controller.SyncTrackingState();
             Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
             AssertFlowScreen("screen-scan-worksheet");
 
             _targetOrigin.TargetId = "WS-01";
-            _controller.SendMessage("Update");
+            _controller.SyncTrackingState();
             AssertFlowScreen("screen-observe-graph");
             Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
             Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sin(x)"));
@@ -131,7 +172,8 @@ namespace Grapher.UI.Tests
             Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
             Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
             Assert.That(_root.Q<Button>("mock-next-observe").enabledSelf, Is.False);
-            Assert.That(_root.Q("flow-axis-oy").ClassListContains("axis-preview-card--disabled"), Is.True);
+            Assert.That(_root.Q("flow-axis-oy"), Is.Null);
+            Assert.That(_root.Q("card-oy"), Is.Null);
 
             var selectedFlowAxis = RotationAxisOption.Oy;
             _controller.AxisSelected += axis => selectedFlowAxis = axis;
@@ -200,18 +242,23 @@ namespace Grapher.UI.Tests
             Assert.That(_graphRenderer.DiskCount, Is.EqualTo(18));
             Assert.That(diskLabel.text, Is.EqualTo("Số đĩa: n = 18"));
 
-            // Simulate marker losing tracking and regaining tracking while in Đĩa mode:
-            // model must remain visible at its last pose and keep mode/n.
+            var diskCallsBeforeLoss = _graphRenderer.SetDiskCountCallCount;
             _targetOrigin.IsTracked = false;
-            _controller.SendMessage("Update");
-            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
-            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            _controller.SyncTrackingState();
+            Assert.That(_controller.IsGraphVisible, Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.False);
 
             _targetOrigin.IsTracked = true;
-            _controller.SendMessage("Update");
+            _controller.SyncTrackingState();
+            Assert.That(_controller.IsGraphVisible, Is.True);
             Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.True);
             Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
             Assert.That(_graphRenderer.DiskCount, Is.EqualTo(18));
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            Assert.That(_graphRenderer.SetDiskCountCallCount, Is.EqualTo(diskCallsBeforeLoss));
 
             Submit(_root.Q<Button>("mock-tab-whole"));
             Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
@@ -261,30 +308,27 @@ namespace Grapher.UI.Tests
             Assert.That(_controller.IsScanning, Is.True);
 
             _targetOrigin.TargetId = "WS-01";
-            _controller.SendMessage("Update");
+            _controller.SyncTrackingState();
 
             Assert.That(_controller.CurrentStep, Is.EqualTo(ARMathUIStep.SelectAxis));
             Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
         }
 
         [Test]
-        public void Step2_SelectOyShowsVietnameseNoticeAndBlocksContinueUntilOxSelected()
+        public void Step2_ShowsOnlyOxCard_WithoutOyOrUnsupportedNotice()
         {
             SelectAndScanWorksheet();
 
-            Submit(_root.Q<Button>("card-oy"));
-
-            Assert.That(_controller.SelectedAxis, Is.EqualTo(RotationAxisOption.Oy));
-            Assert.That(_root.Q("card-oy").ClassListContains("axis-card--selected"), Is.True);
-            Assert.That(_root.Q("card-ox").ClassListContains("axis-card--selected"), Is.False);
-            Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.False);
-
-            Submit(_root.Q<Button>("btn-continue"));
-            Assert.That(_controller.CurrentStep, Is.EqualTo(ARMathUIStep.SelectAxis));
+            Assert.That(_root.Q("card-oy"), Is.Null);
+            Assert.That(_root.Q("flow-axis-oy"), Is.Null);
+            Assert.That(_root.Q("card-ox").ClassListContains("axis-card--selected"), Is.True);
+            Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
 
             Submit(_root.Q<Button>("card-ox"));
-            Submit(_root.Q<Button>("btn-continue"));
+            Assert.That(_controller.SelectedAxis, Is.EqualTo(RotationAxisOption.Ox));
+            Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
 
+            Submit(_root.Q<Button>("btn-continue"));
             Assert.That(_controller.SelectedAxis, Is.EqualTo(RotationAxisOption.Ox));
             Assert.That(_controller.CurrentStep, Is.EqualTo(ARMathUIStep.ExploreSolid));
         }
@@ -349,7 +393,7 @@ namespace Grapher.UI.Tests
             Submit(_root.Q<Button>("mock-view-result"));
 
             var resultScreen = _root.Q("screen-result");
-            Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("2/3"));
+            Assert.That(resultScreen.Q<Label>("result-score").text, Is.EqualTo("2/3"));
 
             Submit(_root.Q<Button>("mock-view-details"));
             Assert.That(_root.Q<Label>("detail-q1-status").text, Is.EqualTo("Chưa chính xác"));
@@ -368,7 +412,7 @@ namespace Grapher.UI.Tests
             Submit(_root.Q<Button>("flow-axis-ox"));
             Submit(_root.Q<Button>("mock-next-observe"));
             Submit(_root.Q<Button>("mock-view-result"));
-            Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("3/3"));
+            Assert.That(resultScreen.Q<Label>("result-score").text, Is.EqualTo("3/3"));
         }
 
         [Test]
@@ -453,8 +497,15 @@ namespace Grapher.UI.Tests
             Submit(_root.Q<Button>("mock-q3-b"));
             Submit(_root.Q<Button>("mock-finish-prediction"));
 
+            _targetOrigin.TargetId = "WS-03";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Submit(_root.Q<Button>("flow-axis-ox"));
+            Submit(_root.Q<Button>("mock-next-observe"));
+            Submit(_root.Q<Button>("mock-view-result"));
+
             var resultScreen = _root.Q("screen-result");
-            Assert.That(resultScreen.Q<Label>(className: "result-score").text, Is.EqualTo("3/3"));
+            Assert.That(resultScreen.Q<Label>("result-score").text, Is.EqualTo("3/3"));
         }
 
         [Test]
@@ -498,7 +549,8 @@ namespace Grapher.UI.Tests
             Assert.That(_root.Q("ws02-parabola-plot").ClassListContains("hidden"), Is.False);
             Assert.That(_root.Q("ws03-two-curves-plot").ClassListContains("hidden"), Is.True);
             Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text, Does.Contain("x²"));
-            Assert.That(_root.Q("screen-result").Q<Label>(className: "result-formula-text").text, Does.Contain("16π/15"));
+            Assert.That(_root.Q("screen-observe-graph").Q<Label>(className: "equation-domain").text, Does.Contain("∈"));
+            Assert.That(_root.Q("mock-q2-b").Q<Label>(className: "answer-text").text, Does.Contain("π(2x-x²)²"));
 
             Submit(_root.Q<Button>("mock-lesson-3"));
             Assert.That(_root.Q("ws01-integral-formula").ClassListContains("hidden"), Is.True);
@@ -508,7 +560,9 @@ namespace Grapher.UI.Tests
             Assert.That(_root.Q("screen-predict-2").Q<Label>(className: "graph-caption").text, Does.Not.Contain("π"));
             Assert.That(_root.Q("screen-predict-1").Q<Label>(className: "question-text").text, Does.Contain("√x"));
             Assert.That(_root.Q("screen-predict-3").Q<Label>(className: "question-text").text, Does.Contain("∈"));
-            Assert.That(_root.Q("screen-result").Q<Label>(className: "result-formula-text").text, Does.Contain("3π/10"));
+            Assert.That(_root.Q("screen-predict-2").Q<Label>(className: "question-text").text, Does.Contain("∫₀¹"));
+            Assert.That(_root.Q("ws03-q2-integral-card").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("mock-q3-b").Q<Label>(className: "answer-text").text, Does.Contain("R = √x, r = x²"));
         }
 
         [Test]
@@ -560,29 +614,33 @@ namespace Grapher.UI.Tests
         }
 
         [Test]
-        public void ObserveRegions_ShowsLessonSpecificPlot_AndNoDragPointBox()
+        public void ObserveRegions_ShowsInteractionGuideWithout2DPlot_ForAllLessons()
         {
             var regions = _root.Q("screen-observe-regions");
-            var predict2 = _root.Q("screen-predict-2");
             Assert.That(regions.Q(className: "compare-card"), Is.Null);
+            Assert.That(regions.Q("regions-ws01-plot"), Is.Null);
+            Assert.That(regions.Q("regions-ws02-plot"), Is.Null);
+            Assert.That(regions.Q("regions-ws03-plot"), Is.Null);
+
+            var guide = regions.Q("regions-interaction-guide");
+            Assert.That(guide, Is.Not.Null);
+            Assert.That(guide.ClassListContains("hidden"), Is.False);
+            Assert.That(regions.Q<Label>("regions-guide-hotspot").text.ToLowerInvariant(), Does.Contain("hotspot"));
+            Assert.That(regions.Q<Label>("regions-guide-zoom").text.ToLowerInvariant(), Does.Contain("phóng to"));
+            Assert.That(regions.Q<Label>("regions-guide-zoom").text.ToLowerInvariant(), Does.Contain("thu nhỏ"));
+            Assert.That(regions.Q<Label>("regions-guide-rotate").text, Is.Not.Empty);
 
             Submit(_root.Q<Button>("mock-lesson-1"));
-            Assert.That(regions.Q("regions-ws01-plot").ClassListContains("hidden"), Is.False);
-            Assert.That(regions.Q("regions-ws02-plot").ClassListContains("hidden"), Is.True);
-            Assert.That(regions.Q("regions-ws03-plot").ClassListContains("hidden"), Is.True);
-            Assert.That(regions.Q<Label>(className: "graph-caption").text, Is.EqualTo(predict2.Q<Label>(className: "graph-caption").text));
+            Assert.That(regions.Q<Label>(className: "ar-graph-equation").text, Is.EqualTo("y = sin x"));
+            Assert.That(_root.Q("ws01-sin-plot").ClassListContains("hidden"), Is.False);
 
             Submit(_root.Q<Button>("mock-lesson-2"));
-            Assert.That(regions.Q("regions-ws01-plot").ClassListContains("hidden"), Is.True);
-            Assert.That(regions.Q("regions-ws02-plot").ClassListContains("hidden"), Is.False);
-            Assert.That(regions.Q("regions-ws03-plot").ClassListContains("hidden"), Is.True);
-            Assert.That(regions.Q<Label>(className: "graph-caption").text, Is.EqualTo(predict2.Q<Label>(className: "graph-caption").text));
+            Assert.That(regions.Q<Label>(className: "ar-graph-equation").text, Is.EqualTo("y = 2x-x²"));
+            Assert.That(_root.Q("ws02-parabola-plot").ClassListContains("hidden"), Is.False);
 
             Submit(_root.Q<Button>("mock-lesson-3"));
-            Assert.That(regions.Q("regions-ws01-plot").ClassListContains("hidden"), Is.True);
-            Assert.That(regions.Q("regions-ws02-plot").ClassListContains("hidden"), Is.True);
-            Assert.That(regions.Q("regions-ws03-plot").ClassListContains("hidden"), Is.False);
-            Assert.That(regions.Q<Label>(className: "graph-caption").text, Is.EqualTo(predict2.Q<Label>(className: "graph-caption").text));
+            Assert.That(regions.Q<Label>(className: "ar-graph-equation").text, Is.EqualTo("y = √x và y = x²"));
+            Assert.That(_root.Q("ws03-two-curves-plot").ClassListContains("hidden"), Is.False);
         }
 
         [TestCase("mock-lesson-1")]
@@ -747,7 +805,9 @@ namespace Grapher.UI.Tests
                 AssertFlowScreen("screen-ar-explore");
 
                 var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
-                string[] tabNames = { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
+                string[] tabNames = targetId == "WS-03"
+                    ? new[] { "mock-tab-whole", "mock-tab-top" }
+                    : new[] { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
                 foreach (var tabName in tabNames)
                 {
                     Submit(_root.Q<Button>(tabName));
@@ -765,39 +825,6 @@ namespace Grapher.UI.Tests
                 Object.DestroyImmediate(originGo);
                 Object.DestroyImmediate(rendererGo);
             }
-        }
-
-        [TestCase("mock-lesson-1", "WS-01", "regions-ws01-plot", "regions-ws01-canvas")]
-        [TestCase("mock-lesson-2", "WS-02", "regions-ws02-plot", "regions-ws02-canvas")]
-        [TestCase("mock-lesson-3", "WS-03", "regions-ws03-plot", "regions-ws03-canvas")]
-        public void ObserveRegions_Drag2DCanvas_RotatesOnlyCanvas_AndReturnsToZero(
-            string lessonButtonName, string targetId, string plotName, string canvasName)
-        {
-            _targetOrigin.TargetId = targetId;
-            _targetOrigin.IsTracked = true;
-            NavigateThroughScanToRegions(lessonButtonName);
-
-            var plot = _root.Q<VisualElement>(plotName);
-            var canvas = _root.Q<VisualElement>(canvasName);
-
-            DispatchPointerDown(plot, new Vector2(120f, 100f));
-            Assert.That(_controller.IsDraggingRegionsCanvas, Is.True);
-            Assert.That(plot.HasPointerCapture(PointerId.mousePointerId), Is.True);
-
-            DispatchPointerMove(plot, new Vector2(180f, 100f));
-            Assert.That(_controller.RegionsCanvasRotationDegrees, Is.GreaterThan(0f));
-            Assert.That(canvas.style.rotate.value.angle.value, Is.EqualTo(_controller.RegionsCanvasRotationDegrees).Within(0.01f));
-            Assert.That(plot.style.rotate.value.angle.value, Is.EqualTo(0f));
-
-            DispatchPointerUp(plot, new Vector2(180f, 100f));
-            Assert.That(_controller.IsDraggingRegionsCanvas, Is.False);
-            Assert.That(plot.HasPointerCapture(PointerId.mousePointerId), Is.False);
-            Assert.That(_controller.IsReturningRegionsCanvas, Is.True);
-
-            _controller.StepDragReturn(0.5f);
-            Assert.That(_controller.IsReturningRegionsCanvas, Is.False);
-            Assert.That(_controller.RegionsCanvasRotationDegrees, Is.EqualTo(0f));
-            Assert.That(canvas.style.rotate.value.angle.value, Is.EqualTo(0f).Within(0.01f));
         }
 
         [Test]
@@ -843,8 +870,18 @@ namespace Grapher.UI.Tests
 
             var spaceObject = new GameObject("HotspotSpace");
             var cameraObject = new GameObject("HotspotCamera");
+            var previousMainCameras = new List<(Camera camera, bool wasEnabled)>();
             try
             {
+                foreach (var existingCamera in Object.FindObjectsByType<Camera>())
+                {
+                    if (existingCamera.CompareTag("MainCamera"))
+                    {
+                        previousMainCameras.Add((existingCamera, existingCamera.enabled));
+                        existingCamera.enabled = false;
+                    }
+                }
+
                 var camera = cameraObject.AddComponent<Camera>();
                 cameraObject.tag = "MainCamera";
                 cameraObject.transform.position = new Vector3(Mathf.PI, 0f, -10f);
@@ -853,10 +890,11 @@ namespace Grapher.UI.Tests
                     new Vector3(Mathf.PI, 0f, -8.74e-8f), "sin(x)", float.NaN);
                 _graphRenderer.Hotspots.Add(hotspot);
 
-                var screenPosition = camera.WorldToScreenPoint(spaceObject.transform.TransformPoint(hotspot.LocalPosition));
-                var panelPosition = RuntimePanelUtils.ScreenToPanel(
+                var worldPosition = spaceObject.transform.TransformPoint(hotspot.LocalPosition);
+                var panelPosition = RuntimePanelUtils.CameraTransformWorldToPanel(
                     _root.panel,
-                    new Vector2(screenPosition.x, screenPosition.y));
+                    worldPosition,
+                    camera);
                 var surface = _root.Q<VisualElement>("explore-ar-drag-surface");
 
                 DispatchPointerDown(surface, panelPosition);
@@ -868,16 +906,28 @@ namespace Grapher.UI.Tests
                 DispatchPointerDown(surface, panelPosition);
                 DispatchPointerUp(surface, panelPosition);
 
-                var feedback = _root.Q<Label>("feedback-text");
-                Assert.That(feedback.text, Does.Contain("y = sin x"));
-                Assert.That(feedback.text, Does.Contain("x = π"));
-                Assert.That(feedback.text, Does.Contain("y = 0"));
-                Assert.That(feedback.text, Does.Not.Contain("−0"));
-                Assert.That(_root.Q("feedback-banner").ClassListContains("feedback-banner--info"), Is.True);
+                var popover = _root.Q("hotspot-popover");
+                var popoverText = _root.Q<Label>("hotspot-popover-text");
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Assert.That(popoverText.text, Does.Contain("y = sin x"));
+                Assert.That(popoverText.text, Does.Contain("x = π"));
+                Assert.That(popoverText.text, Does.Contain("y = 0"));
+                Assert.That(popoverText.text, Does.Not.Contain("−0"));
+                Assert.That(popover.style.left.value.value, Is.EqualTo(panelPosition.x).Within(0.5f));
+                Assert.That(popover.style.top.value.value, Is.EqualTo(panelPosition.y).Within(0.5f));
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
                 Assert.That(_controller.IsDraggingArModel, Is.False);
             }
             finally
             {
+                foreach (var entry in previousMainCameras)
+                {
+                    if (entry.camera != null)
+                    {
+                        entry.camera.enabled = entry.wasEnabled;
+                    }
+                }
+
                 Object.DestroyImmediate(cameraObject);
                 Object.DestroyImmediate(spaceObject);
             }
@@ -1029,6 +1079,920 @@ namespace Grapher.UI.Tests
             }
         }
 
+        [Test]
+        public void ScanScreen_AlreadyTrackedBeforeEnteringAndReturning_CompletesImmediatelyWithSingleDraw()
+        {
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+
+            AssertFlowScreen("screen-scan-worksheet");
+            Assert.That(_controller.IsScanning, Is.False);
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+            Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("WS-01"));
+
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            AssertFlowScreen("screen-observe-graph");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            Assert.That(_controller.IsGraphVisible, Is.True);
+
+            var clearsBeforeReturn = _graphRenderer.ClearCallCount;
+            Submit(_root.Q<Button>("mock-back-graph"));
+            AssertFlowScreen("screen-scan-worksheet");
+            Assert.That(_controller.IsGraphVisible, Is.False);
+            Assert.That(_graphRenderer.ClearCallCount, Is.GreaterThan(clearsBeforeReturn));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            AssertFlowScreen("screen-observe-graph");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(2));
+            Assert.That(_controller.IsGraphVisible, Is.True);
+        }
+
+        [Test]
+        public void ScanScreen_BackButtonCancelsScan_MarkerAppearingAfterwardDoesNotDraw()
+        {
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = false;
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            AssertFlowScreen("screen-scan-worksheet");
+
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            Assert.That(_controller.IsScanning, Is.True);
+
+            Submit(_root.Q<Button>("mock-back-scan"));
+            AssertFlowScreen("screen-predict-3");
+            Assert.That(_controller.IsScanning, Is.False);
+
+            _targetOrigin.IsTracked = true;
+            _controller.SyncTrackingState();
+            AssertFlowScreen("screen-predict-3");
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+            Assert.That(_controller.IsGraphVisible, Is.False);
+        }
+
+        [Test]
+        public void SwitchLesson_ClearsPreviousGraph_AndDrawsNewLessonOnce()
+        {
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+            NavigateThroughScanToRegions("mock-lesson-1");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+            var clearsBeforeSwitch = _graphRenderer.ClearCallCount;
+            Submit(_root.Q<Button>("mock-lesson-2"));
+
+            Assert.That(_graphRenderer.ClearCallCount, Is.GreaterThan(clearsBeforeSwitch));
+            Assert.That(_controller.IsGraphVisible, Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-02"));
+
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-d"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-b"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Submit(_root.Q<Button>("mock-scan-continue"));
+
+            AssertFlowScreen("screen-observe-graph");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(2));
+            Assert.That(_graphRenderer.LastExpression, Is.EqualTo("2*x-x*x"));
+        }
+
+        [Test]
+        public void ObserveGraph_AfterOxSelected_LoseAndRegainTracking_RestoresSolidWithoutAreaOrRedraw()
+        {
+            _targetOrigin.TargetId = "WS-01";
+            _targetOrigin.IsTracked = true;
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Submit(_root.Q<Button>("mock-scan-continue"));
+            AssertFlowScreen("screen-observe-graph");
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+            Submit(_root.Q<Button>("flow-axis-ox"));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+
+            _targetOrigin.IsTracked = false;
+            _controller.SyncTrackingState();
+            Assert.That(_controller.IsGraphVisible, Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.False);
+
+            _targetOrigin.IsTracked = true;
+            _controller.SyncTrackingState();
+            Assert.That(_controller.IsGraphVisible, Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.True);
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+            // Returning to result hides all layers even when marker is tracked.
+            Submit(_root.Q<Button>("mock-next-observe"));
+            Submit(_root.Q<Button>("mock-view-result"));
+            AssertFlowScreen("screen-result");
+            Assert.That(_controller.IsGraphVisible, Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+            _controller.SyncTrackingState();
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+        }
+
+        [TestCase("mock-lesson-1", "WS-01", "sin(x)", null)]
+        [TestCase("mock-lesson-2", "WS-02", "2*x-x*x", null)]
+        [TestCase("mock-lesson-3", "WS-03", "sqrt(x)", "x^2")]
+        public void ExploreTabs_AllWorksheets_AreNotOverwrittenByShowFlowScreen(
+            string lessonButton, string worksheetId, string expectedUpper, string expectedLower)
+        {
+            _targetOrigin.TargetId = worksheetId;
+            _targetOrigin.IsTracked = true;
+            _graphRenderer.DiskStackError = expectedLower != null
+                ? "Chồng đĩa chưa hỗ trợ miền giữa hai đồ thị."
+                : null;
+
+            NavigateThroughScanToRegions(lessonButton);
+            Assert.That(_graphRenderer.LastExpression, Is.EqualTo(expectedUpper));
+            Assert.That(_graphRenderer.LastLowerExpression, Is.EqualTo(expectedLower));
+
+            Submit(_root.Q<Button>("mock-view-result"));
+            Submit(_root.Q<Button>("mock-view-details"));
+            Submit(_root.Q<Button>("mock-explore-ar"));
+            AssertFlowScreen("screen-ar-explore");
+
+            // Default active explore tab is Khối (Solid), not overwritten by Area.
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+
+            // Switch to Miền (Area), leave and re-enter Explore -> Miền must remain active.
+            Submit(_root.Q<Button>("mock-tab-whole"));
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+
+            Submit(_root.Q<Button>("mock-back-explore"));
+            AssertFlowScreen("screen-answer-details");
+            Assert.That(_controller.IsGraphVisible, Is.False);
+
+            Submit(_root.Q<Button>("mock-explore-ar"));
+            AssertFlowScreen("screen-ar-explore");
+            Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+            Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+            Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+            Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+            var diskTab = _root.Q<Button>("mock-tab-bottom");
+            if (expectedLower != null)
+            {
+                // WS-03 hides the Đĩa tab and ignores attempts to switch to it with no unsupported banner.
+                Assert.That(diskTab.ClassListContains("hidden"), Is.True);
+                Assert.That(_root.Q("explore-disk-controls").ClassListContains("hidden"), Is.True);
+                Submit(diskTab);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
+            }
+            else
+            {
+                Assert.That(diskTab.ClassListContains("hidden"), Is.False);
+                Submit(diskTab);
+                Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+
+                Submit(_root.Q<Button>("mock-back-explore"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+            }
+        }
+
+        [Test]
+        public void HiddenGraph_BlocksDragPinchWheelAndHotspot_WhilePreservingState()
+        {
+            var spaceObject = new GameObject("HiddenHotspotSpace");
+            var cameraObject = new GameObject("HiddenHotspotCamera");
+            try
+            {
+                var camera = cameraObject.AddComponent<Camera>();
+                cameraObject.tag = "MainCamera";
+                cameraObject.transform.position = new Vector3(0f, 0f, -10f);
+                _graphRenderer.Space = spaceObject.transform;
+                _graphRenderer.Hotspots.Add(new HotspotInfo(HotspotKind.Curve, Vector3.zero, "sin(x)", float.NaN));
+
+                _targetOrigin.TargetId = "WS-01";
+                _targetOrigin.IsTracked = true;
+                NavigateThroughScanToRegions("mock-lesson-1");
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                Submit(_root.Q<Button>("mock-tab-bottom"));
+                _root.Q<SliderInt>("explore-disk-slider").value = 20;
+
+                _targetOrigin.IsTracked = false;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.False);
+
+                var exploreSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                var screenPosition = camera.WorldToScreenPoint(spaceObject.transform.position);
+                var panelPosition = RuntimePanelUtils.ScreenToPanel(
+                    _root.panel, new Vector2(screenPosition.x, screenPosition.y));
+
+                // Drag ignored while hidden.
+                DispatchPointerDown(exploreSurface, new Vector2(100f, 100f));
+                DispatchPointerMove(exploreSurface, new Vector2(180f, 140f));
+                Assert.That(_controller.IsDraggingArModel, Is.False);
+                Assert.That(_controller.DragYawDegrees, Is.EqualTo(0f));
+                DispatchPointerUp(exploreSurface, new Vector2(180f, 140f));
+
+                // Two-finger pinch ignored while hidden.
+                DispatchTouchDown(exploreSurface, 0, new Vector2(100f, 100f));
+                DispatchTouchDown(exploreSurface, 1, new Vector2(200f, 100f));
+                DispatchTouchMove(exploreSurface, 1, new Vector2(300f, 100f));
+                Assert.That(_controller.IsPinchingArModel, Is.False);
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(1f));
+                DispatchTouchUp(exploreSurface, 1, new Vector2(300f, 100f));
+                DispatchTouchUp(exploreSurface, 0, new Vector2(100f, 100f));
+
+                // Wheel zoom ignored while hidden.
+                DispatchWheel(exploreSurface, -2f);
+                Assert.That(_controller.ArZoomScale, Is.EqualTo(1f));
+
+                // Hotspot tap ignored while hidden (keeps tracking-lost warning, not info popup).
+                DispatchPointerDown(exploreSurface, panelPosition);
+                DispatchPointerUp(exploreSurface, panelPosition);
+                Assert.That(_root.Q("hotspot-popover").ClassListContains("hidden"), Is.True);
+                Assert.That(_root.Q("feedback-banner").ClassListContains("feedback-banner--info"), Is.False);
+                Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("Mất dấu"));
+
+                // Regaining tracking preserves lesson, answers, Ox, Disks tab, and n = 20.
+                _targetOrigin.IsTracked = true;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-01"));
+                Assert.That(_controller.DiskCount, Is.EqualTo(20));
+                Assert.That(_root.Q<Button>("mock-tab-bottom").ClassListContains("explore-tab-active"), Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.DiskStack], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_root.Q<Label>("detail-q1-letter").text, Is.EqualTo("A"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(spaceObject);
+            }
+        }
+
+        [Test]
+        public void SyncTrackingState_WhenStateUnchanged_DoesNotReassignStatusOrFeedbackStrings()
+        {
+            _targetOrigin.TargetId = "WS-02";
+            _targetOrigin.IsTracked = true;
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+            Submit(_root.Q<Button>("mock-scan-continue"));
+
+            var statusLabel = _root.Q<Label>("scan-status-text");
+            var feedbackLabel = _root.Q<Label>("feedback-text");
+            var initialStatusRef = statusLabel.text;
+            var initialFeedbackRef = feedbackLabel.text;
+            Assert.That(initialStatusRef, Does.Contain("WS-02"));
+            Assert.That(initialStatusRef, Does.Contain("WS-01"));
+
+            _controller.SyncTrackingState();
+            _controller.SyncTrackingState();
+            Assert.That(object.ReferenceEquals(statusLabel.text, initialStatusRef), Is.True);
+            Assert.That(object.ReferenceEquals(feedbackLabel.text, initialFeedbackRef), Is.True);
+        }
+
+        [Test]
+        public void WorksheetTracking_ExtendedOnly_DoesNotCompleteFreshScan_UntilDirectWithValidOrigin()
+        {
+            var originGo = new GameObject("WS01Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Extended,
+                    Origin = originGo.transform,
+                    InViewport = true
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-b"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-d"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                AssertFlowScreen("screen-scan-worksheet");
+
+                // Extended-only must not advance fresh scan.
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+                Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("giữ bám"));
+                Assert.That(_root.Q<Label>("scan-status-text").text, Does.Contain("WS-01"));
+
+                // Direct with mismatched RequestedId must not advance.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.ForcedRequestedId = "WS-02";
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+                tracking.ForcedRequestedId = null;
+
+                // Direct with null origin must not advance.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.Origin = null;
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                // Direct with inactive origin must not advance.
+                originGo.SetActive(false);
+                tracking.Origin = originGo.transform;
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                // Direct with active origin advances once and draws with exact origin transform.
+                originGo.SetActive(true);
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(originGo.transform));
+                Assert.That(_controller.IsGraphVisible, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_Lesson2_DirectBeforePress_DrawsOnceOnWs02AndStaysOneAfterTenSyncs()
+        {
+            var ws02OriginGo = new GameObject("WS02Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-02",
+                    State = WorksheetTrackingState.Direct,
+                    Origin = ws02OriginGo.transform,
+                    InViewport = true,
+                    LastDirectTime = 0f
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                Submit(_root.Q<Button>("mock-lesson-2"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-d"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-b"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(ws02OriginGo.transform));
+
+                for (var i = 0; i < 10; i++)
+                {
+                    _controller.SyncTrackingState();
+                }
+
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(ws02OriginGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_Lesson2_ExtendedThenDirectWhileWs01StillDirect_DrawsOnceOnWs02()
+        {
+            var ws02OriginGo = new GameObject("WS02Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-02",
+                    State = WorksheetTrackingState.Extended,
+                    Origin = ws02OriginGo.transform,
+                    InViewport = true,
+                    OtherDirectId = "WS-01"
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                Submit(_root.Q<Button>("mock-lesson-2"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-d"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-b"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                Submit(_root.Q<Button>("mock-scan-continue"));
+
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+                Assert.That(_root.Q<Label>("scan-status-text").text,
+                    Is.EqualTo("Đang thấy WS-01. Hãy đưa phiếu WS-02 vào khung."));
+
+                // WS-02 becomes Direct while WS-01 is still directly visible (OtherDirectId != null).
+                tracking.State = WorksheetTrackingState.Direct;
+                _controller.SyncTrackingState();
+
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(ws02OriginGo.transform));
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(ws02OriginGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_Switch01To03To01_UsesEachOwnOriginAndTwoExpressionsForWs03_ClearsOnExit()
+        {
+            var ws01OriginGo = new GameObject("WS01Origin");
+            var ws03OriginGo = new GameObject("WS03Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Direct,
+                    Origin = ws01OriginGo.transform,
+                    InViewport = true
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                // First: WS-01
+                NavigateThroughScanToRegions("mock-lesson-1");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sin(x)"));
+                Assert.That(_graphRenderer.LastLowerExpression, Is.Null);
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(ws01OriginGo.transform));
+
+                // Switch to WS-03 (two curves)
+                tracking.ResolvedId = "WS-03";
+                tracking.Origin = ws03OriginGo.transform;
+                NavigateThroughScanToRegions("mock-lesson-3");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(2));
+                Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sqrt(x)"));
+                Assert.That(_graphRenderer.LastLowerExpression, Is.EqualTo("x^2"));
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(ws03OriginGo.transform));
+
+                // Switch back to WS-01
+                tracking.ResolvedId = "WS-01";
+                tracking.Origin = ws01OriginGo.transform;
+                NavigateThroughScanToRegions("mock-lesson-1");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(3));
+                Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sin(x)"));
+                Assert.That(_graphRenderer.LastLowerExpression, Is.Null);
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(ws01OriginGo.transform));
+
+                // Exit lesson -> returns router to free mode.
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                Submit(_root.Q<Button>("mock-back-details"));
+                AssertFlowScreen("screen-lesson-select");
+                Assert.That(tracking.RequestedId, Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(ws01OriginGo);
+                Object.DestroyImmediate(ws03OriginGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_DrawError_StaysOnScanWithoutRetryLoop_ThenRetryPressSucceeds()
+        {
+            var originGo = new GameObject("WS01Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Direct,
+                    Origin = originGo.transform,
+                    InViewport = true
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+                _graphRenderer.DrawError = "Lỗi dựng đồ thị thử nghiệm.";
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-b"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-d"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+
+                UnityEngine.TestTools.LogAssert.Expect(
+                    LogType.Error,
+                    "Không thể vẽ đồ thị WS-01: Lỗi dựng đồ thị thử nghiệm.");
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_controller.IsScanning, Is.False);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_root.Q<Label>("feedback-text").text, Is.EqualTo("Lỗi dựng đồ thị thử nghiệm."));
+
+                // Repeated SyncTrackingState must NOT auto-retry Draw on its own.
+                _controller.SyncTrackingState();
+                _controller.SyncTrackingState();
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                AssertFlowScreen("screen-scan-worksheet");
+
+                // User presses scan again after error is resolved -> succeeds.
+                _graphRenderer.DrawError = null;
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(2));
+                Assert.That(_controller.IsGraphVisible, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_BackgroundPauseResetToUnknown_BlocksScanAndHidesUntilFreshDirect()
+        {
+            var originGo = new GameObject("WS01Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Unknown,
+                    Origin = originGo.transform,
+                    InViewport = null,
+                    LastDirectTime = null
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-b"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-d"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+
+                // Stale / unknown observation after returning from background cannot complete fresh scan.
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                // Fresh Direct completes scan.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.InViewport = true;
+                tracking.LastDirectTime = 12.5f;
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_controller.IsGraphVisible, Is.True);
+
+                // App goes to background -> Unknown / LastDirectTime = null -> hides immediately.
+                tracking.State = WorksheetTrackingState.Unknown;
+                tracking.InViewport = null;
+                tracking.LastDirectTime = null;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+
+                // New Direct observation restores graph without redraw.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.InViewport = true;
+                tracking.LastDirectTime = 20.0f;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_MissingInterface_ShowsVietnameseErrorWithoutFallback()
+        {
+            var legacyOrigin = new LegacyOnlyTargetOrigin { TargetId = "WS-01", IsTracked = true };
+            _controller.SetDependencies(legacyOrigin, _graphRenderer);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-next-q1"));
+            Submit(_root.Q<Button>("mock-q2-d"));
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Submit(_root.Q<Button>("mock-q3-a"));
+            Submit(_root.Q<Button>("mock-finish-prediction"));
+
+            UnityEngine.TestTools.LogAssert.Expect(
+                LogType.Error,
+                "ARMathUIController thiếu IWorksheetTracking trên Target Origin Source.");
+            Submit(_root.Q<Button>("mock-scan-continue"));
+
+            AssertFlowScreen("screen-scan-worksheet");
+            Assert.That(_controller.IsScanning, Is.False);
+            Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+            Assert.That(_root.Q<Label>("feedback-text").text,
+                Is.EqualTo("Chưa kết nối được bộ nhận diện phiếu."));
+        }
+
+        [Test]
+        public void ResetState_ClearsCurrentLessonAndWorksheetRequest_AndSetDependenciesReRequestsMidLesson()
+        {
+            var firstTracking = new FakeWorksheetTracking();
+            var secondTracking = new FakeWorksheetTracking();
+            _controller.SetDependencies(firstTracking, _graphRenderer);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Assert.That(firstTracking.RequestedId, Is.EqualTo("WS-01"));
+
+            // Swapping provider mid-lesson clears old provider and re-requests on new provider.
+            _controller.SetDependencies(secondTracking, _graphRenderer);
+            Assert.That(firstTracking.RequestedId, Is.Null);
+            Assert.That(secondTracking.RequestedId, Is.EqualTo("WS-01"));
+
+            // ResetState clears both _currentLesson and _selectedWorksheetId and releases tracking request.
+            _controller.ResetState();
+            Assert.That(secondTracking.RequestedId, Is.Null);
+            Assert.That(_controller.SelectedWorksheetId, Is.Null);
+
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            AssertFlowScreen("screen-lesson-select");
+            Assert.That(_root.Q<Label>("feedback-text").text,
+                Is.EqualTo("Hãy chọn bài tập trước khi bắt đầu."));
+        }
+
+        [Test]
+        public void WorksheetTracking_ExtendedRequestedWithOtherDirectTarget_ShowsWrongWorksheetGuidance_AndNeverUsesOtherOrigin()
+        {
+            var ws01OriginGo = new GameObject("WS01Origin");
+            var ws02OriginGo = new GameObject("WS02Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Extended,
+                    Origin = ws01OriginGo.transform,
+                    InViewport = true,
+                    OtherDirectId = "WS-02"
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-b"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-d"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                Submit(_root.Q<Button>("mock-scan-continue"));
+
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                var statusLabel = _root.Q<Label>("scan-status-text");
+                var feedbackLabel = _root.Q<Label>("feedback-text");
+                Assert.That(statusLabel.text, Is.EqualTo("Đang thấy WS-02. Hãy đưa phiếu WS-01 vào khung."));
+                Assert.That(feedbackLabel.text, Is.EqualTo("Đang thấy WS-02. Hãy đưa phiếu WS-01 vào khung."));
+
+                var statusRef = statusLabel.text;
+                var feedbackRef = feedbackLabel.text;
+                _controller.SyncTrackingState();
+                Assert.That(object.ReferenceEquals(statusLabel.text, statusRef), Is.True);
+                Assert.That(object.ReferenceEquals(feedbackLabel.text, feedbackRef), Is.True);
+
+                // Even if another origin exists, UI only uses snapshot.Origin when WS-01 becomes Direct.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.OtherDirectId = null;
+                tracking.Origin = ws01OriginGo.transform;
+                _controller.SyncTrackingState();
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_graphRenderer.LastDrawParent, Is.SameAs(ws01OriginGo.transform));
+                Assert.That(_graphRenderer.LastDrawParent, Is.Not.SameAs(ws02OriginGo.transform));
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(ws01OriginGo);
+                Object.DestroyImmediate(ws02OriginGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_Lifecycle_RequestsOnLessonAndScan_ClearsOnExitAndUnbind()
+        {
+            var tracking = new FakeWorksheetTracking();
+            _controller.SetDependencies(tracking, _graphRenderer);
+
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(tracking.RequestedId, Is.EqualTo("WS-01"));
+
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            Assert.That(tracking.RequestedId, Is.EqualTo("WS-02"));
+
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Submit(_root.Q<Button>("mock-back-predict-1"));
+            AssertFlowScreen("screen-lesson-select");
+            Assert.That(tracking.RequestedId, Is.Null);
+            Assert.That(tracking.ClearCallCount, Is.GreaterThanOrEqualTo(1));
+
+            // Re-entering Lesson 2 via Start button re-requests WS-02 without clicking lesson card again.
+            Submit(_root.Q<Button>("mock-start-lesson"));
+            Assert.That(tracking.RequestedId, Is.EqualTo("WS-02"));
+
+            var originGo = new GameObject("WS02Origin");
+            try
+            {
+                tracking.ResolvedId = "WS-02";
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.Origin = originGo.transform;
+                tracking.InViewport = true;
+
+                Submit(_root.Q<Button>("mock-q1-d"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-b"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                Submit(_root.Q<Button>("flow-axis-ox"));
+                Submit(_root.Q<Button>("mock-next-observe"));
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+
+                var clearsBeforeExit = tracking.ClearCallCount;
+                Submit(_root.Q<Button>("mock-back-details"));
+                AssertFlowScreen("screen-lesson-select");
+                Assert.That(tracking.RequestedId, Is.Null);
+                Assert.That(tracking.ClearCallCount, Is.GreaterThan(clearsBeforeExit));
+
+                var clearsBeforeUnbind = tracking.ClearCallCount;
+                _controller.Unbind();
+                Assert.That(tracking.ClearCallCount, Is.GreaterThan(clearsBeforeUnbind));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
+        [Test]
+        public void WorksheetTracking_AfterOxSelected_ExtendedInViewportKeepsSolid_OffscreenOrLostHides_DirectRestoresWithoutRedraw()
+        {
+            var originGo = new GameObject("WS01Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Direct,
+                    Origin = originGo.transform,
+                    InViewport = true
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-b"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-d"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                Submit(_root.Q<Button>("flow-axis-ox"));
+
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+                // Extended while still inside viewport keeps Solid visible.
+                tracking.State = WorksheetTrackingState.Extended;
+                tracking.InViewport = true;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+
+                // Extended moved outside viewport hides all layers.
+                tracking.InViewport = false;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.False);
+
+                // Direct restores Solid without Area or redraw.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.InViewport = true;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+                // Lost hides all layers; Direct restores Solid without redraw.
+                tracking.State = WorksheetTrackingState.Lost;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+
+                tracking.State = WorksheetTrackingState.Direct;
+                _controller.SyncTrackingState();
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
         private void NavigateThroughScanToRegions(string lessonButtonName)
         {
             Submit(_root.Q<Button>(lessonButtonName));
@@ -1152,6 +2116,128 @@ namespace Grapher.UI.Tests
             }
         }
 
+        [Test]
+        public void CompletedLesson_SelectionShowsPopup_WithRetryExploreAndDismiss()
+        {
+            PlayerPrefs.SetInt("Grapher.UI.LessonCompleted.WS-01", 1);
+            PlayerPrefs.SetInt("Grapher.UI.LessonCompleted.WS-02", 0);
+            PlayerPrefs.Save();
+            _controller.Bind(_root);
+
+            var dialog = _root.Q("completed-lesson-dialog");
+            var title = _root.Q<Label>("completed-dialog-title");
+
+            // Uncompleted lesson keeps popup hidden
+            Submit(_root.Q<Button>("mock-lesson-2"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.True);
+
+            // Completed lesson opens popup with Retry & Explore AR buttons
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.False);
+            Assert.That(title.text, Does.Contain("Bài 1"));
+            Assert.That(title.text, Does.Contain("WS-01"));
+            Assert.That(_root.Q<Button>("mock-retry-lesson"), Is.Not.Null);
+            Assert.That(_root.Q<Button>("mock-direct-explore-ar"), Is.Not.Null);
+
+            // Close button dismisses popup
+            Submit(_root.Q<Button>("mock-close-completed-dialog"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.True);
+
+            // Retry closes popup, resets answers, and opens predict 1
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.False);
+            Submit(_root.Q<Button>("mock-retry-lesson"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.True);
+            AssertFlowScreen("screen-predict-1");
+            Assert.That(_root.Q<Button>("mock-q1-a").ClassListContains("answer-option--selected"), Is.False);
+            Assert.That(_root.Q<Button>("mock-q1-b").ClassListContains("answer-option--selected"), Is.False);
+
+            // Select an answer, return, re-open popup, retry again -> answer cleared
+            Submit(_root.Q<Button>("mock-q1-b"));
+            Submit(_root.Q<Button>("mock-back-predict-1"));
+            AssertFlowScreen("screen-lesson-select");
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.False);
+            Submit(_root.Q<Button>("mock-retry-lesson"));
+            AssertFlowScreen("screen-predict-1");
+            Assert.That(_root.Q<Button>("mock-q1-b").ClassListContains("answer-option--selected"), Is.False);
+
+            // Clear progress prevents popup from appearing when selecting WS-01 again
+            Submit(_root.Q<Button>("mock-back-predict-1"));
+            AssertFlowScreen("screen-lesson-select");
+            Submit(_root.Q<Button>("mock-clear-progress"));
+            Submit(_root.Q<Button>("mock-confirm-clear-progress"));
+            Submit(_root.Q<Button>("mock-lesson-1"));
+            Assert.That(dialog.ClassListContains("hidden"), Is.True);
+        }
+
+        [TestCase("mock-lesson-2", "WS-02")]
+        [TestCase("mock-lesson-3", "WS-03")]
+        public void CompletedLesson_DirectExploreAr_JumpsDirectlyWhenTracked_OrAfterScan_AndBackReturnsToLessonSelect(
+            string lessonButtonName, string worksheetId)
+        {
+            var prefsKey = "Grapher.UI.LessonCompleted." + worksheetId;
+            var hadPreviousValue = PlayerPrefs.HasKey(prefsKey);
+            var previousValue = PlayerPrefs.GetInt(prefsKey, 0);
+
+            try
+            {
+                PlayerPrefs.SetInt(prefsKey, 1);
+                PlayerPrefs.Save();
+                _controller.Bind(_root);
+
+                // Case 1: marker already tracked -> jumps directly to AR Explore
+                _targetOrigin.TargetId = worksheetId;
+                _targetOrigin.IsTracked = true;
+                Submit(_root.Q<Button>(lessonButtonName));
+                Submit(_root.Q<Button>("mock-direct-explore-ar"));
+                Assert.That(_root.Q("completed-lesson-dialog").ClassListContains("hidden"), Is.True);
+
+                AssertFlowScreen("screen-ar-explore");
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+                Submit(_root.Q<Button>("mock-back-explore"));
+                AssertFlowScreen("screen-lesson-select");
+
+                // Case 2: marker not tracked -> goes to scan, back returns to lesson select
+                _targetOrigin.IsTracked = false;
+                Submit(_root.Q<Button>(lessonButtonName));
+                Submit(_root.Q<Button>("mock-direct-explore-ar"));
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_controller.IsScanning, Is.True);
+
+                Submit(_root.Q<Button>("mock-back-scan"));
+                AssertFlowScreen("screen-lesson-select");
+                Assert.That(_controller.IsScanning, Is.False);
+
+                // Case 3: marker arrives while scanning -> skips prediction/axis and jumps straight to Explore
+                Submit(_root.Q<Button>(lessonButtonName));
+                Submit(_root.Q<Button>("mock-direct-explore-ar"));
+                AssertFlowScreen("screen-scan-worksheet");
+                _targetOrigin.TargetId = worksheetId;
+                _targetOrigin.IsTracked = true;
+                _controller.SyncTrackingState();
+
+                AssertFlowScreen("screen-ar-explore");
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                if (hadPreviousValue)
+                {
+                    PlayerPrefs.SetInt(prefsKey, previousValue);
+                }
+                else
+                {
+                    PlayerPrefs.DeleteKey(prefsKey);
+                }
+
+                PlayerPrefs.Save();
+            }
+        }
+
         [TestCase("mock-lesson-1", "WS-01")]
         [TestCase("mock-lesson-2", "WS-02")]
         [TestCase("mock-lesson-3", "WS-03")]
@@ -1181,7 +2267,9 @@ namespace Grapher.UI.Tests
                 AssertFlowScreen("screen-ar-explore");
 
                 var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
-                string[] tabNames = { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
+                string[] tabNames = targetId == "WS-03"
+                    ? new[] { "mock-tab-whole", "mock-tab-top" }
+                    : new[] { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
                 foreach (var tabName in tabNames)
                 {
                     Submit(_root.Q<Button>(tabName));
@@ -1215,7 +2303,7 @@ namespace Grapher.UI.Tests
             Assert.That(_controller.DragYawDegrees, Is.Not.EqualTo(0f));
             Assert.That(Quaternion.Angle(relHorizontal, expectedHorizontal), Is.LessThan(0.001f));
             Assert.That(Vector3.Distance(relHorizontal * Vector3.up, Vector3.up), Is.LessThan(0.0001f));
-            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRotation));
+            Assert.That(Quaternion.Angle(originTransform.localRotation, baseOriginRotation), Is.LessThan(0.001f));
             DispatchPointerUp(surface, startPos + new Vector2(80f, 0f));
             _controller.StepDragReturn(0.5f);
             Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
@@ -1229,7 +2317,7 @@ namespace Grapher.UI.Tests
             Assert.That(_controller.DragPitchDegrees, Is.Not.EqualTo(0f));
             Assert.That(Quaternion.Angle(relVertical, expectedVertical), Is.LessThan(0.001f));
             Assert.That(Vector3.Distance(relVertical * Vector3.right, Vector3.right), Is.LessThan(0.0001f));
-            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRotation));
+            Assert.That(Quaternion.Angle(originTransform.localRotation, baseOriginRotation), Is.LessThan(0.001f));
             DispatchPointerCancel(surface, startPos + new Vector2(0f, 60f));
             _controller.StepDragReturn(0.5f);
             Assert.That(Quaternion.Angle(rendererTransform.localRotation, baseRendererRotation), Is.LessThan(0.001f));
@@ -1246,7 +2334,7 @@ namespace Grapher.UI.Tests
             Assert.That(Quaternion.Angle(relDiagonal, expectedDiagonal), Is.LessThan(0.001f));
             Assert.That(Vector3.Distance(relDiagonal * Vector3.up, Vector3.up), Is.GreaterThan(0.01f));
             Assert.That(Vector3.Distance(relDiagonal * Vector3.right, Vector3.right), Is.GreaterThan(0.01f));
-            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRotation));
+            Assert.That(Quaternion.Angle(originTransform.localRotation, baseOriginRotation), Is.LessThan(0.001f));
             Assert.That(renderer.DrawCallCount, Is.EqualTo(drawCountBefore));
             DispatchPointerUp(surface, startPos + new Vector2(80f, 60f));
             _controller.StepDragReturn(0.5f);
@@ -1338,7 +2426,9 @@ namespace Grapher.UI.Tests
                 AssertFlowScreen("screen-ar-explore");
 
                 var exploreDragSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
-                string[] tabNames = { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
+                string[] tabNames = targetId == "WS-03"
+                    ? new[] { "mock-tab-whole", "mock-tab-top" }
+                    : new[] { "mock-tab-whole", "mock-tab-top", "mock-tab-bottom" };
                 foreach (var tabName in tabNames)
                 {
                     Submit(_root.Q<Button>(tabName));
@@ -1484,7 +2574,7 @@ namespace Grapher.UI.Tests
 
             // OriginTransform and DrawCallCount remain completely untouched
             Assert.That(originTransform.localPosition, Is.EqualTo(baseOriginPos));
-            Assert.That(originTransform.localRotation, Is.EqualTo(baseOriginRot));
+            Assert.That(Quaternion.Angle(originTransform.localRotation, baseOriginRot), Is.LessThan(0.001f));
             Assert.That(originTransform.localScale, Is.EqualTo(baseOriginScale));
             Assert.That(renderer.DrawCallCount, Is.EqualTo(drawCountBefore));
         }
@@ -1536,8 +2626,497 @@ namespace Grapher.UI.Tests
             target.SendEvent(evt);
         }
 
-        private sealed class FakeTransformTargetOrigin : ITargetOrigin
+        [Test]
+        public void HotspotMarkers_RenderPerLessonKindsAndTags_OnRegionsAndExploreScreens()
         {
+            var spaceObject = new GameObject("HotspotMarkersSpace");
+            var cameraObject = new GameObject("HotspotMarkersCamera");
+            var previousMainCameras = new List<(Camera camera, bool wasEnabled)>();
+            try
+            {
+                foreach (var existingCamera in Object.FindObjectsByType<Camera>())
+                {
+                    if (existingCamera.CompareTag("MainCamera"))
+                    {
+                        previousMainCameras.Add((existingCamera, existingCamera.enabled));
+                        existingCamera.enabled = false;
+                    }
+                }
+
+                var camera = cameraObject.AddComponent<Camera>();
+                cameraObject.tag = "MainCamera";
+                cameraObject.transform.position = new Vector3(1.5f, 0f, -10f);
+                _graphRenderer.Space = spaceObject.transform;
+
+                var cases = new[]
+                {
+                    new
+                    {
+                        LessonButton = "mock-lesson-1",
+                        TargetId = "WS-01",
+                        Hotspots = new[]
+                        {
+                            new HotspotInfo(HotspotKind.Curve, new Vector3(Mathf.PI, 0f, 0f), "sin(x)", float.NaN),
+                            new HotspotInfo(HotspotKind.LowerBound, new Vector3(0f, 0f, 0f), null, 0f),
+                            new HotspotInfo(HotspotKind.UpperBound, new Vector3(Mathf.PI * 2f, 0f, 0f), null, Mathf.PI * 2f)
+                        },
+                        ExpectedTags = new[] { "y = sin x", "a = 0", "b = 2π" },
+                        ExpectedClasses = new[] { "hotspot-marker--curve", "hotspot-marker--bound", "hotspot-marker--bound" }
+                    },
+                    new
+                    {
+                        LessonButton = "mock-lesson-2",
+                        TargetId = "WS-02",
+                        Hotspots = new[]
+                        {
+                            new HotspotInfo(HotspotKind.Curve, new Vector3(1f, 0f, 1f), "2*x-x^2", float.NaN),
+                            new HotspotInfo(HotspotKind.LowerBound, new Vector3(0f, 0f, 0f), null, 0f),
+                            new HotspotInfo(HotspotKind.UpperBound, new Vector3(2f, 0f, 0f), null, 2f),
+                            new HotspotInfo(HotspotKind.OuterRadius, new Vector3(1f, 1f, 0f), null, 1f)
+                        },
+                        ExpectedTags = new[] { "y = 2x − x²", "a = 0", "b = 2", "R = 1" },
+                        ExpectedClasses = new[] { "hotspot-marker--curve", "hotspot-marker--bound", "hotspot-marker--bound", "hotspot-marker--outer-radius" }
+                    },
+                    new
+                    {
+                        LessonButton = "mock-lesson-3",
+                        TargetId = "WS-03",
+                        Hotspots = new[]
+                        {
+                            new HotspotInfo(HotspotKind.Curve, new Vector3(0.5f, 0f, Mathf.Sqrt(0.5f)), "sqrt(x)", float.NaN),
+                            new HotspotInfo(HotspotKind.LowerCurve, new Vector3(0.5f, 0f, 0.25f), "x^2", float.NaN),
+                            new HotspotInfo(HotspotKind.LowerBound, new Vector3(0f, 0f, 0f), null, 0f),
+                            new HotspotInfo(HotspotKind.UpperBound, new Vector3(1f, 0f, 0f), null, 1f),
+                            new HotspotInfo(HotspotKind.OuterRadius, new Vector3(0.25f, 0.5f, 0f), null, 0.5f),
+                            new HotspotInfo(HotspotKind.InnerRadius, new Vector3(0.25f, 0.0625f, 0f), null, 0.0625f)
+                        },
+                        ExpectedTags = new[] { "y = √x", "y = x²", "a = 0", "b = 1", "R = 0.5", "r = 0.0625" },
+                        ExpectedClasses = new[]
+                        {
+                            "hotspot-marker--curve",
+                            "hotspot-marker--lower-curve",
+                            "hotspot-marker--bound",
+                            "hotspot-marker--bound",
+                            "hotspot-marker--outer-radius",
+                            "hotspot-marker--inner-radius"
+                        }
+                    }
+                };
+
+                foreach (var testCase in cases)
+                {
+                    _targetOrigin.TargetId = testCase.TargetId;
+                    _targetOrigin.IsTracked = true;
+                    _graphRenderer.Hotspots.Clear();
+                    _graphRenderer.Hotspots.AddRange(testCase.Hotspots);
+
+                    NavigateThroughScanToRegions(testCase.LessonButton);
+                    _controller.SyncHotspotMarkers();
+                    AssertOverlayMarkers(
+                        _root.Q<VisualElement>("regions-hotspot-overlay"),
+                        _root.Q<VisualElement>("explore-hotspot-overlay"),
+                        testCase.Hotspots,
+                        testCase.ExpectedTags,
+                        testCase.ExpectedClasses,
+                        spaceObject.transform,
+                        camera);
+
+                    Submit(_root.Q<Button>("mock-view-result"));
+                    Submit(_root.Q<Button>("mock-view-details"));
+                    Submit(_root.Q<Button>("mock-explore-ar"));
+                    _controller.SyncHotspotMarkers();
+                    AssertOverlayMarkers(
+                        _root.Q<VisualElement>("explore-hotspot-overlay"),
+                        _root.Q<VisualElement>("regions-hotspot-overlay"),
+                        testCase.Hotspots,
+                        testCase.ExpectedTags,
+                        testCase.ExpectedClasses,
+                        spaceObject.transform,
+                        camera);
+                }
+            }
+            finally
+            {
+                foreach (var entry in previousMainCameras)
+                {
+                    if (entry.camera != null)
+                    {
+                        entry.camera.enabled = entry.wasEnabled;
+                    }
+                }
+
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(spaceObject);
+            }
+        }
+
+        [Test]
+        public void HotspotMarkers_HighlightOnTap_AndHideWhenTrackingLostOrLeavingScreen()
+        {
+            var spaceObject = new GameObject("HotspotTapSpace");
+            var cameraObject = new GameObject("HotspotTapCamera");
+            var previousMainCameras = new List<(Camera camera, bool wasEnabled)>();
+            try
+            {
+                foreach (var existingCamera in Object.FindObjectsByType<Camera>())
+                {
+                    if (existingCamera.CompareTag("MainCamera"))
+                    {
+                        previousMainCameras.Add((existingCamera, existingCamera.enabled));
+                        existingCamera.enabled = false;
+                    }
+                }
+
+                var camera = cameraObject.AddComponent<Camera>();
+                cameraObject.tag = "MainCamera";
+                cameraObject.transform.position = new Vector3(1f, 0f, -10f);
+                _graphRenderer.Space = spaceObject.transform;
+                var curveHotspot = new HotspotInfo(HotspotKind.Curve, new Vector3(1f, 0f, 0f), "2*x-x^2", float.NaN);
+                var boundHotspot = new HotspotInfo(HotspotKind.UpperBound, new Vector3(2f, 0f, 0f), null, 2f);
+                _graphRenderer.Hotspots.Add(curveHotspot);
+                _graphRenderer.Hotspots.Add(boundHotspot);
+
+                _targetOrigin.TargetId = "WS-02";
+                _targetOrigin.IsTracked = true;
+                NavigateThroughScanToRegions("mock-lesson-2");
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                _controller.SyncHotspotMarkers();
+
+                var exploreOverlay = _root.Q<VisualElement>("explore-hotspot-overlay");
+                var regionsOverlay = _root.Q<VisualElement>("regions-hotspot-overlay");
+                Assert.That(exploreOverlay.ClassListContains("hidden"), Is.False);
+                Assert.That(regionsOverlay.ClassListContains("hidden"), Is.True);
+
+                var surface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                var curvePanelPos = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel,
+                    spaceObject.transform.TransformPoint(curveHotspot.LocalPosition),
+                    camera);
+                DispatchPointerDown(surface, curvePanelPos);
+                DispatchPointerUp(surface, curvePanelPos);
+
+                var popover = _root.Q("hotspot-popover");
+                var popoverText = _root.Q<Label>("hotspot-popover-text");
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Assert.That(popoverText.text, Does.Contain("y = 2x − x²"));
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
+                var markers = exploreOverlay.Query<VisualElement>(className: "hotspot-marker").ToList();
+                Assert.That(markers.Count, Is.EqualTo(2));
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.True);
+                Assert.That(markers[1].ClassListContains("hotspot-marker--selected"), Is.False);
+
+                // Lose tracking -> hide overlay and popover
+                _targetOrigin.IsTracked = false;
+                _controller.SyncTrackingState();
+                Assert.That(exploreOverlay.ClassListContains("hidden"), Is.True);
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+
+                // Regain tracking -> overlay shows again
+                _targetOrigin.IsTracked = true;
+                _controller.SyncTrackingState();
+                Assert.That(exploreOverlay.ClassListContains("hidden"), Is.False);
+
+                // Leave AR screen -> both overlays and popover hidden
+                Submit(_root.Q<Button>("mock-back-explore"));
+                Submit(_root.Q<Button>("mock-back-details-prev"));
+                AssertFlowScreen("screen-result");
+                Assert.That(exploreOverlay.ClassListContains("hidden"), Is.True);
+                Assert.That(regionsOverlay.ClassListContains("hidden"), Is.True);
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+            }
+            finally
+            {
+                foreach (var entry in previousMainCameras)
+                {
+                    if (entry.camera != null)
+                    {
+                        entry.camera.enabled = entry.wasEnabled;
+                    }
+                }
+
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(spaceObject);
+            }
+        }
+
+        [Test]
+        public void ScreenTransitions_ClearFeedbackAndHotspotBanner_IncludingExploreCompleteAndTabSwitch()
+        {
+            var spaceObject = new GameObject("ClearFeedbackSpace");
+            var cameraObject = new GameObject("ClearFeedbackCamera");
+            var previousMainCameras = new List<(Camera camera, bool wasEnabled)>();
+            try
+            {
+                foreach (var existingCamera in Object.FindObjectsByType<Camera>())
+                {
+                    if (existingCamera.CompareTag("MainCamera"))
+                    {
+                        previousMainCameras.Add((existingCamera, existingCamera.enabled));
+                        existingCamera.enabled = false;
+                    }
+                }
+
+                var camera = cameraObject.AddComponent<Camera>();
+                cameraObject.tag = "MainCamera";
+                cameraObject.transform.position = new Vector3(1f, 0f, -10f);
+                _graphRenderer.Space = spaceObject.transform;
+                var curveHotspot = new HotspotInfo(HotspotKind.Curve, new Vector3(1f, 0f, 0f), "2*x-x^2", float.NaN);
+                _graphRenderer.Hotspots.Add(curveHotspot);
+
+                _targetOrigin.TargetId = "WS-02";
+                _targetOrigin.IsTracked = true;
+                NavigateThroughScanToRegions("mock-lesson-2");
+                _controller.SyncHotspotMarkers();
+
+                var feedbackBanner = _root.Q("feedback-banner");
+                var feedbackText = _root.Q<Label>("feedback-text");
+                var popover = _root.Q("hotspot-popover");
+                var popoverText = _root.Q<Label>("hotspot-popover-text");
+                var regionsOverlay = _root.Q<VisualElement>("regions-hotspot-overlay");
+                var exploreOverlay = _root.Q<VisualElement>("explore-hotspot-overlay");
+                var hotspotPanelPos = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel,
+                    spaceObject.transform.TransformPoint(curveHotspot.LocalPosition),
+                    camera);
+
+                // 1. Tap hotspot on regions screen -> popover shown (feedback banner stays hidden)
+                var regionsSurface = _root.Q<VisualElement>("regions-ar-drag-surface");
+                DispatchPointerDown(regionsSurface, hotspotPanelPos);
+                DispatchPointerUp(regionsSurface, hotspotPanelPos);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Assert.That(popoverText.text, Is.Not.Empty);
+                Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+
+                // 2. Navigate to result screen -> popover cleared & hidden
+                Submit(_root.Q<Button>("mock-view-result"));
+                AssertFlowScreen("screen-result");
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+                Assert.That(popoverText.text, Is.Empty);
+                Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+
+                // 3. Enter explore screen & tap hotspot -> popover shown and marker selected
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+                _controller.SyncHotspotMarkers();
+
+                var exploreSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                DispatchPointerDown(exploreSurface, hotspotPanelPos);
+                DispatchPointerUp(exploreSurface, hotspotPanelPos);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Assert.That(popoverText.text, Is.Not.Empty);
+                var markers = exploreOverlay.Query<VisualElement>(className: "hotspot-marker").ToList();
+                Assert.That(markers.Count, Is.EqualTo(1));
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.True);
+
+                // 4. Switch explore tab -> hotspot popover cleared & marker deselected
+                Submit(_root.Q<Button>("mock-tab-whole"));
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+                Assert.That(popoverText.text, Is.Empty);
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.False);
+
+                // 5. Tap hotspot again, then complete lesson -> popover, feedback, and overlays cleared
+                DispatchPointerDown(exploreSurface, hotspotPanelPos);
+                DispatchPointerUp(exploreSurface, hotspotPanelPos);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Submit(_root.Q<Button>("mock-back-details"));
+                AssertFlowScreen("screen-lesson-select");
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+                Assert.That(popoverText.text, Is.Empty);
+                Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+                Assert.That(feedbackText.text, Is.Empty);
+                Assert.That(regionsOverlay.ClassListContains("hidden"), Is.True);
+                Assert.That(exploreOverlay.ClassListContains("hidden"), Is.True);
+
+                // 6. Tracking-lost warning on explore screen -> cleared on complete lesson
+                _targetOrigin.TargetId = "WS-02";
+                _targetOrigin.IsTracked = true;
+                NavigateThroughScanToRegions("mock-lesson-2");
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                _targetOrigin.IsTracked = false;
+                _controller.SyncTrackingState();
+                Assert.That(feedbackBanner.ClassListContains("hidden"), Is.False);
+                Assert.That(feedbackText.text, Does.Contain("Mất dấu"));
+
+                Submit(_root.Q<Button>("mock-back-details"));
+                AssertFlowScreen("screen-lesson-select");
+                Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+                Assert.That(feedbackText.text, Is.Empty);
+            }
+            finally
+            {
+                foreach (var entry in previousMainCameras)
+                {
+                    if (entry.camera != null)
+                    {
+                        entry.camera.enabled = entry.wasEnabled;
+                    }
+                }
+
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(spaceObject);
+            }
+        }
+
+        [Test]
+        public void HotspotPopover_MovesToTappedPoint_AndDismissesWhenTappingElsewhere()
+        {
+            var spaceObject = new GameObject("PopoverMoveSpace");
+            var cameraObject = new GameObject("PopoverMoveCamera");
+            var previousMainCameras = new List<(Camera camera, bool wasEnabled)>();
+            try
+            {
+                foreach (var existingCamera in Object.FindObjectsByType<Camera>())
+                {
+                    if (existingCamera.CompareTag("MainCamera"))
+                    {
+                        previousMainCameras.Add((existingCamera, existingCamera.enabled));
+                        existingCamera.enabled = false;
+                    }
+                }
+
+                var camera = cameraObject.AddComponent<Camera>();
+                cameraObject.tag = "MainCamera";
+                cameraObject.transform.position = new Vector3(1f, 0f, -10f);
+                _graphRenderer.Space = spaceObject.transform;
+
+                var hotspot1 = new HotspotInfo(HotspotKind.Curve, new Vector3(-1f, 0f, 0f), "2*x-x^2", float.NaN);
+                var hotspot2 = new HotspotInfo(HotspotKind.UpperBound, new Vector3(3f, 0f, 0f), null, 2f);
+                _graphRenderer.Hotspots.Add(hotspot1);
+                _graphRenderer.Hotspots.Add(hotspot2);
+
+                _targetOrigin.TargetId = "WS-02";
+                _targetOrigin.IsTracked = true;
+                NavigateThroughScanToRegions("mock-lesson-2");
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                _controller.SyncHotspotMarkers();
+
+                var exploreOverlay = _root.Q<VisualElement>("explore-hotspot-overlay");
+                var exploreSurface = _root.Q<VisualElement>("explore-ar-drag-surface");
+                var popover = _root.Q("hotspot-popover");
+                var popoverText = _root.Q<Label>("hotspot-popover-text");
+                var markers = exploreOverlay.Query<VisualElement>(className: "hotspot-marker").ToList();
+
+                var pos1 = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel, spaceObject.transform.TransformPoint(hotspot1.LocalPosition), camera);
+                var pos2 = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel, spaceObject.transform.TransformPoint(hotspot2.LocalPosition), camera);
+
+                // 1. Tap hotspot 1 -> popover appears at pos1
+                DispatchPointerDown(exploreSurface, pos1);
+                DispatchPointerUp(exploreSurface, pos1);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Assert.That(popoverText.text, Does.Contain("y = 2x − x²"));
+                Assert.That(popover.style.left.value.value, Is.EqualTo(pos1.x).Within(0.5f));
+                Assert.That(popover.style.top.value.value, Is.EqualTo(pos1.y).Within(0.5f));
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.True);
+                Assert.That(markers[1].ClassListContains("hotspot-marker--selected"), Is.False);
+
+                // 2. Tap hotspot 2 -> popover moves to pos2 with hotspot 2 content
+                DispatchPointerDown(exploreSurface, pos2);
+                DispatchPointerUp(exploreSurface, pos2);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                Assert.That(popoverText.text, Does.Contain("b = 2"));
+                Assert.That(popover.style.left.value.value, Is.EqualTo(pos2.x).Within(0.5f));
+                Assert.That(popover.style.top.value.value, Is.EqualTo(pos2.y).Within(0.5f));
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.False);
+                Assert.That(markers[1].ClassListContains("hotspot-marker--selected"), Is.True);
+
+                // 3. Tap empty AR space far from both hotspots -> popover hides & deselects
+                var emptyPos = pos1 + new Vector2(-240f, -240f);
+                DispatchPointerDown(exploreSurface, emptyPos);
+                DispatchPointerUp(exploreSurface, emptyPos);
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+                Assert.That(popoverText.text, Is.Empty);
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.False);
+                Assert.That(markers[1].ClassListContains("hotspot-marker--selected"), Is.False);
+
+                // 4. Tap hotspot 1 again, then tap non-AR UI element -> popover hides immediately
+                DispatchPointerDown(exploreSurface, pos1);
+                DispatchPointerUp(exploreSurface, pos1);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                var note = _root.Q("screen-ar-explore").Q<VisualElement>(className: "hotspot-note");
+                DispatchPointerDown(note, new Vector2(20f, 20f));
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+                Assert.That(popoverText.text, Is.Empty);
+                Assert.That(markers[0].ClassListContains("hotspot-marker--selected"), Is.False);
+
+                // 5. Tap hotspot 1 again, then start dragging (> 20px) -> popover hides automatically
+                DispatchPointerDown(exploreSurface, pos1);
+                DispatchPointerUp(exploreSurface, pos1);
+                Assert.That(popover.ClassListContains("hidden"), Is.False);
+                DispatchPointerDown(exploreSurface, pos1);
+                DispatchPointerMove(exploreSurface, pos1 + new Vector2(40f, 0f));
+                Assert.That(popover.ClassListContains("hidden"), Is.True);
+                Assert.That(popoverText.text, Is.Empty);
+                DispatchPointerUp(exploreSurface, pos1 + new Vector2(40f, 0f));
+            }
+            finally
+            {
+                foreach (var entry in previousMainCameras)
+                {
+                    if (entry.camera != null)
+                    {
+                        entry.camera.enabled = entry.wasEnabled;
+                    }
+                }
+
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(spaceObject);
+            }
+        }
+
+        private void AssertOverlayMarkers(
+            VisualElement activeOverlay,
+            VisualElement inactiveOverlay,
+            HotspotInfo[] expectedHotspots,
+            string[] expectedTags,
+            string[] expectedClasses,
+            Transform space,
+            Camera camera)
+        {
+            Assert.That(activeOverlay.ClassListContains("hidden"), Is.False);
+            Assert.That(inactiveOverlay.ClassListContains("hidden"), Is.True);
+
+            var markers = activeOverlay.Query<VisualElement>(className: "hotspot-marker").ToList();
+            Assert.That(markers.Count, Is.EqualTo(expectedHotspots.Length));
+
+            for (var i = 0; i < expectedHotspots.Length; i++)
+            {
+                var marker = markers[i];
+                Assert.That(marker.ClassListContains("hidden"), Is.False);
+                Assert.That(marker.ClassListContains(expectedClasses[i]), Is.True);
+                Assert.That(marker.pickingMode, Is.EqualTo(PickingMode.Ignore));
+
+                var ring = marker.Q<VisualElement>(className: "hotspot-marker-ring");
+                var dot = marker.Q<VisualElement>(className: "hotspot-marker-dot");
+                var tag = marker.Q<VisualElement>(className: "hotspot-marker-tag");
+                var label = marker.Q<Label>(className: "hotspot-marker-label");
+                Assert.That(ring.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                Assert.That(dot.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                Assert.That(tag.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                Assert.That(label.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                Assert.That(label.text, Is.EqualTo(expectedTags[i]));
+
+                var expectedPanelPos = RuntimePanelUtils.CameraTransformWorldToPanel(
+                    _root.panel,
+                    space.TransformPoint(expectedHotspots[i].LocalPosition),
+                    camera);
+                Assert.That(marker.style.left.value.value, Is.EqualTo(expectedPanelPos.x).Within(0.5f));
+                Assert.That(marker.style.top.value.value, Is.EqualTo(expectedPanelPos.y).Within(0.5f));
+            }
+        }
+
+        private sealed class FakeTransformTargetOrigin : ITargetOrigin, IWorksheetTracking
+        {
+            private string _requestedId;
+
             public FakeTransformTargetOrigin(Transform originTransform)
             {
                 OriginTransform = originTransform;
@@ -1546,6 +3125,41 @@ namespace Grapher.UI.Tests
             public string TargetId { get; set; } = "test_target";
             public Transform OriginTransform { get; }
             public bool IsTracked { get; set; }
+
+            public void RequestWorksheet(string id)
+            {
+                _requestedId = id;
+            }
+
+            public WorksheetSnapshot GetWorksheetSnapshot()
+            {
+                if (string.IsNullOrWhiteSpace(_requestedId))
+                {
+                    return default;
+                }
+
+                var isMatch = !string.IsNullOrEmpty(TargetId)
+                    && string.Equals(TargetId, _requestedId, System.StringComparison.OrdinalIgnoreCase);
+                var state = isMatch && IsTracked
+                    ? WorksheetTrackingState.Direct
+                    : WorksheetTrackingState.Lost;
+                var otherDirectId = !isMatch && IsTracked && !string.IsNullOrEmpty(TargetId)
+                    ? TargetId
+                    : null;
+                return new WorksheetSnapshot(
+                    _requestedId,
+                    _requestedId,
+                    state,
+                    OriginTransform,
+                    inViewport: isMatch && IsTracked ? true : (bool?)null,
+                    lastDirectTime: isMatch && IsTracked ? 1f : (float?)null,
+                    otherDirectId);
+            }
+
+            public void ClearWorksheetRequest()
+            {
+                _requestedId = null;
+            }
         }
 
         private sealed class FakeGraphRendererComponent : MonoBehaviour, IGraphRenderer
@@ -1620,7 +3234,56 @@ namespace Grapher.UI.Tests
             }
         }
 
-        private sealed class FakeTargetOrigin : ITargetOrigin
+        private sealed class FakeTargetOrigin : ITargetOrigin, IWorksheetTracking
+        {
+            private string _requestedId;
+
+            public FakeTargetOrigin(Transform originTransform)
+            {
+                OriginTransform = originTransform;
+            }
+
+            public string TargetId { get; set; } = "test_target";
+            public Transform OriginTransform { get; }
+            public bool IsTracked { get; set; }
+
+            public void RequestWorksheet(string id)
+            {
+                _requestedId = id;
+            }
+
+            public WorksheetSnapshot GetWorksheetSnapshot()
+            {
+                if (string.IsNullOrWhiteSpace(_requestedId))
+                {
+                    return default;
+                }
+
+                var isMatch = !string.IsNullOrEmpty(TargetId)
+                    && string.Equals(TargetId, _requestedId, System.StringComparison.OrdinalIgnoreCase);
+                var state = isMatch && IsTracked
+                    ? WorksheetTrackingState.Direct
+                    : WorksheetTrackingState.Lost;
+                var otherDirectId = !isMatch && IsTracked && !string.IsNullOrEmpty(TargetId)
+                    ? TargetId
+                    : null;
+                return new WorksheetSnapshot(
+                    _requestedId,
+                    _requestedId,
+                    state,
+                    OriginTransform,
+                    inViewport: isMatch && IsTracked ? true : (bool?)null,
+                    lastDirectTime: isMatch && IsTracked ? 1f : (float?)null,
+                    otherDirectId);
+            }
+
+            public void ClearWorksheetRequest()
+            {
+                _requestedId = null;
+            }
+        }
+
+        private sealed class LegacyOnlyTargetOrigin : ITargetOrigin
         {
             public string TargetId { get; set; } = "test_target";
             public Transform OriginTransform => null;
@@ -1633,7 +3296,13 @@ namespace Grapher.UI.Tests
             public readonly List<HotspotInfo> Hotspots = new List<HotspotInfo>();
             public Transform Space { get; set; }
             public int DrawCallCount { get; private set; }
+            public int ClearCallCount { get; private set; }
+            public int SetDiskCountCallCount { get; private set; }
+            public string DiskStackError { get; set; }
+            public string DrawError { get; set; }
             public string LastExpression { get; private set; }
+            public string LastLowerExpression { get; private set; }
+            public Transform LastDrawParent { get; private set; }
             public float LastA { get; private set; }
             public float LastB { get; private set; }
             public int DiskCount { get; private set; } = 4;
@@ -1646,18 +3315,22 @@ namespace Grapher.UI.Tests
             {
                 DrawCallCount++;
                 LastExpression = expression;
+                LastLowerExpression = null;
+                LastDrawParent = parent;
                 LastA = a;
                 LastB = b;
-                return null;
+                return DrawError;
             }
 
             public string Draw(string upperExpression, string lowerExpression, float a, float b, Transform parent)
             {
                 DrawCallCount++;
                 LastExpression = upperExpression;
+                LastLowerExpression = lowerExpression;
+                LastDrawParent = parent;
                 LastA = a;
                 LastB = b;
-                return null;
+                return DrawError;
             }
 
             public string UpdateRange(float a, float b) => null;
@@ -1665,6 +3338,11 @@ namespace Grapher.UI.Tests
 
             public string SetDiskCount(int count)
             {
+                SetDiskCountCallCount++;
+                if (!string.IsNullOrEmpty(DiskStackError))
+                {
+                    return DiskStackError;
+                }
                 if (count < 4 || count > 32)
                 {
                     return "Số đĩa phải từ 4 đến 32.";
@@ -1706,7 +3384,45 @@ namespace Grapher.UI.Tests
 
             public void Clear()
             {
+                ClearCallCount++;
                 Layers.Clear();
+            }
+        }
+
+        private sealed class FakeWorksheetTracking : ITargetOrigin, IWorksheetTracking
+        {
+            public string RequestedId { get; private set; }
+            public string ForcedRequestedId { get; set; }
+            public int RequestCallCount { get; private set; }
+            public int ClearCallCount { get; private set; }
+            public string ResolvedId { get; set; }
+            public WorksheetTrackingState State { get; set; } = WorksheetTrackingState.Unknown;
+            public Transform Origin { get; set; }
+            public bool? InViewport { get; set; }
+            public float? LastDirectTime { get; set; }
+            public string OtherDirectId { get; set; }
+
+            public string TargetId => ResolvedId ?? string.Empty;
+            public Transform OriginTransform => Origin;
+            public bool IsTracked => State == WorksheetTrackingState.Direct
+                || (State == WorksheetTrackingState.Extended && InViewport != false);
+
+            public void RequestWorksheet(string id)
+            {
+                RequestedId = id;
+                RequestCallCount++;
+            }
+
+            public WorksheetSnapshot GetWorksheetSnapshot()
+            {
+                return new WorksheetSnapshot(
+                    ForcedRequestedId ?? RequestedId, ResolvedId, State, Origin, InViewport, LastDirectTime, OtherDirectId);
+            }
+
+            public void ClearWorksheetRequest()
+            {
+                RequestedId = null;
+                ClearCallCount++;
             }
         }
     }

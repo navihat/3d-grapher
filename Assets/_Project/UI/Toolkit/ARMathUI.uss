@@ -345,13 +345,13 @@
 /* Step 2: Axis Cards */
 .axis-cards-row {
     flex-direction: row;
-    justify-content: space-between;
+    justify-content: center;
     margin-top: 12px;
     margin-bottom: 40px;
 }
 
 .unity-button.axis-card {
-    width: 48%;
+    width: 100%;
     min-height: 380px;
     background-color: var(--color-surface);
     border-color: #CBD5E1;
@@ -1086,10 +1086,12 @@
     left: auto;
     right: auto;
     bottom: auto;
+    justify-content: center;
     margin-bottom: 4px;
 }
 
 .flow-axis-card {
+    width: 100%;
     min-height: 260px;
     height: auto;
     border-radius: 14px;
@@ -3024,6 +3026,8 @@ Button.progress-node {
 }
 
 .ar-drag-surface {
+    position: relative;
+    overflow: hidden;
     flex-grow: 1;
     flex-shrink: 1;
     width: 100%;
@@ -3326,4 +3330,232 @@ Button.progress-node {
 
 .post-prediction-screen .hotspot-copy {
     color: #555877;
+}
+
+.hotspot-markers-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+.hotspot-marker {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: visible;
+}
+
+.hotspot-marker-ring {
+    position: absolute;
+    left: -24px;
+    top: -24px;
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    border-width: 3px;
+    border-color: rgba(255, 255, 255, 0.92);
+    background-color: rgba(37, 99, 235, 0.26);
+}
+
+.hotspot-marker-dot {
+    position: absolute;
+    left: -11px;
+    top: -11px;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: 3px;
+    border-color: #FFFFFF;
+    background-color: #2563EB;
+}
+
+.hotspot-marker-tag {
+    position: absolute;
+    left: -120px;
+    width: 240px;
+    bottom: 28px;
+    align-items: center;
+    justify-content: center;
+}
+
+.hotspot-marker-label {
+    padding: 4px 12px;
+    border-radius: 12px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.92);
+    background-color: rgba(30, 64, 175, 0.92);
+    color: #FFFFFF;
+    font-size: 20px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+.hotspot-marker--curve .hotspot-marker-ring {
+    background-color: rgba(37, 99, 235, 0.26);
+}
+
+.hotspot-marker--curve .hotspot-marker-dot {
+    background-color: #2563EB;
+}
+
+.hotspot-marker--curve .hotspot-marker-label {
+    background-color: rgba(30, 64, 175, 0.92);
+}
+
+.hotspot-marker--lower-curve .hotspot-marker-ring {
+    background-color: rgba(225, 29, 72, 0.26);
+}
+
+.hotspot-marker--lower-curve .hotspot-marker-dot {
+    background-color: #E11D48;
+}
+
+.hotspot-marker--lower-curve .hotspot-marker-label {
+    background-color: rgba(159, 18, 57, 0.92);
+}
+
+.hotspot-marker--bound .hotspot-marker-ring {
+    background-color: rgba(217, 119, 6, 0.28);
+}
+
+.hotspot-marker--bound .hotspot-marker-dot {
+    background-color: #D97706;
+}
+
+.hotspot-marker--bound .hotspot-marker-label {
+    background-color: rgba(146, 64, 14, 0.92);
+}
+
+.hotspot-marker--outer-radius .hotspot-marker-ring {
+    background-color: rgba(5, 150, 105, 0.28);
+}
+
+.hotspot-marker--outer-radius .hotspot-marker-dot {
+    background-color: #059669;
+}
+
+.hotspot-marker--outer-radius .hotspot-marker-label {
+    background-color: rgba(6, 95, 70, 0.92);
+}
+
+.hotspot-marker--inner-radius .hotspot-marker-ring {
+    background-color: rgba(124, 58, 237, 0.28);
+}
+
+.hotspot-marker--inner-radius .hotspot-marker-dot {
+    background-color: #7C3AED;
+}
+
+.hotspot-marker--inner-radius .hotspot-marker-label {
+    background-color: rgba(91, 33, 182, 0.92);
+}
+
+.hotspot-marker--selected .hotspot-marker-ring {
+    left: -30px;
+    top: -30px;
+    width: 60px;
+    height: 60px;
+    border-radius: 30px;
+    border-width: 4px;
+    border-color: #FDE047;
+}
+
+.hotspot-marker--selected .hotspot-marker-label {
+    border-color: #FDE047;
+}
+
+.hotspot-popover {
+    position: absolute;
+    max-width: 440px;
+    min-width: 220px;
+    background-color: rgba(15, 23, 42, 0.95);
+    border-width: 2px;
+    border-color: #93C5FD;
+    border-radius: 14px;
+    padding: 14px 20px;
+}
+
+.hotspot-popover-text {
+    color: #FFFFFF;
+    font-size: 24px;
+    -unity-font-style: bold;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.ar-screen .ar-guide-card {
+    padding: 18px 22px;
+    margin-bottom: 8px;
+}
+
+.ar-guide-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.ar-guide-card .ar-graph-equation {
+    margin-bottom: 0;
+    font-size: 30px;
+}
+
+.ar-guide-badge {
+    padding: 4px 12px;
+    border-radius: 10px;
+    background-color: #EEEEFF;
+    color: #5E42D5;
+    font-size: 20px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+}
+
+.ar-guide-list {
+    flex-direction: column;
+}
+
+.ar-guide-row {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-bottom: 8px;
+}
+
+.ar-guide-row--last {
+    margin-bottom: 0;
+}
+
+.ar-guide-bullet {
+    width: 24px;
+    flex-shrink: 0;
+    font-size: 26px;
+    -unity-font-style: bold;
+    color: #5E42D5;
+}
+
+.ar-guide-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 26px;
+    -unity-font-style: bold;
+    color: #2B3052;
+    white-space: normal;
+}
+
+.unity-button.completed-dialog-explore-button {
+    margin-left: 12px;
+}
+
+.unity-button.completed-dialog-close-button {
+    height: 76px;
+    margin-top: 14px;
+    background-color: transparent;
+    border-width: 0;
+    color: var(--color-text-secondary);
+    font-size: 28px;
+    -unity-font-style: bold;
 }
