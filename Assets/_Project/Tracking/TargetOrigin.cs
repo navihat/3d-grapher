@@ -47,6 +47,13 @@ namespace Grapher.Tracking
         [SerializeField, HideInInspector] private bool _hasConfiguredDefault;
 
         private ObserverBehaviour _observer;
+        private VuforiaApplication _application;
+        private World _world;
+        private bool _appPaused;
+        private bool _enginePaused;
+        private bool _awaitingFrame;
+        private Status _rawStatus;
+        private StatusInfo _statusInfo;
         private TrackingState _currentState = TrackingState.Unknown;
         private Vector2 _runtimeOffsetMeters;
         private float _runtimeMetersPerUnit = 0.01f;
@@ -67,9 +74,13 @@ namespace Grapher.Tracking
 
         public Transform GraphRoot => _graphRoot;
 
-        public bool IsTracked => _currentState == TrackingState.Tracked || _currentState == TrackingState.ExtendedTracked;
+        public bool IsTracked => CurrentState == TrackingState.Tracked || CurrentState == TrackingState.ExtendedTracked;
 
-        public TrackingState CurrentState => _currentState;
+        internal bool ObserverAvailable => isActiveAndEnabled && _observer != null && _observer.isActiveAndEnabled;
+
+        public TrackingState CurrentState => ObserverAvailable ? _currentState : TrackingState.Unknown;
+
+        public float? LastDirectTime { get; private set; }
 
         public bool HasSavedOverride { get; private set; }
 
@@ -86,33 +97,145 @@ namespace Grapher.Tracking
         private void Awake()
         {
             _observer = GetComponent<ObserverBehaviour>();
-            if (_observer != null)
-            {
-                _observer.OnTargetStatusChanged += HandleTargetStatusChanged;
-            }
-
             InitializeCalibration();
         }
 
         private void OnEnable()
         {
+            _appPaused = false;
             if (!ActiveInstances.Contains(this))
             {
                 ActiveInstances.Add(this);
+            }
+
+            if (_observer == null)
+            {
+                _observer = GetComponent<ObserverBehaviour>();
+            }
+            if (_observer != null)
+            {
+                _observer.OnTargetStatusChanged += HandleTargetStatusChanged;
+            }
+
+            // Instance khởi tạo dịch vụ Vuforia, chỉ dùng khi đang chạy ứng dụng.
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+            _application = VuforiaApplication.Instance;
+            _application.OnVuforiaStarted += BindWorld;
+            _application.OnVuforiaPaused += HandleEnginePause;
+            _application.OnVuforiaStopped += UnbindWorld;
+            _enginePaused = !_application.IsRunning;
+            if (_application.IsRunning)
+            {
+                BindWorld();
             }
         }
 
         private void OnDisable()
         {
             ActiveInstances.Remove(this);
-        }
-
-        private void OnDestroy()
-        {
+            if (_application != null)
+            {
+                _application.OnVuforiaStarted -= BindWorld;
+                _application.OnVuforiaPaused -= HandleEnginePause;
+                _application.OnVuforiaStopped -= UnbindWorld;
+                _application = null;
+            }
             if (_observer != null)
             {
                 _observer.OnTargetStatusChanged -= HandleTargetStatusChanged;
             }
+
+            UnbindWorld();
+        }
+
+        private void BindWorld()
+        {
+            _enginePaused = false;
+            var behaviour = VuforiaBehaviour.Instance;
+            var world = behaviour != null ? behaviour.World : null;
+            if (_world == world)
+            {
+                return;
+            }
+
+            if (_world != null)
+            {
+                _world.OnStateUpdated -= HandleWorldUpdated;
+            }
+            _world = world;
+            if (_world != null)
+            {
+                _world.OnStateUpdated += HandleWorldUpdated;
+                if (!_awaitingFrame && !_appPaused && ObserverAvailable)
+                {
+                    ReadStatus(_observer.TargetStatus);
+                }
+            }
+        }
+
+        private void UnbindWorld()
+        {
+            _enginePaused = true;
+            if (_world != null)
+            {
+                _world.OnStateUpdated -= HandleWorldUpdated;
+                _world = null;
+            }
+            InvalidateObservation();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (_appPaused == paused)
+            {
+                return;
+            }
+            _appPaused = paused;
+            InvalidateObservation();
+        }
+
+        private void HandleEnginePause(bool paused)
+        {
+            _enginePaused = paused;
+            InvalidateObservation();
+            if (!paused && _application != null && _world == null)
+            {
+                BindWorld();
+            }
+        }
+
+        private void InvalidateObservation()
+        {
+            _awaitingFrame = true;
+            LastDirectTime = null;
+            ApplyState(TrackingState.Unknown, Time.unscaledTime);
+        }
+
+        private void HandleWorldUpdated()
+        {
+            if (BeginObservation())
+            {
+                ReadStatus(_observer.TargetStatus);
+            }
+        }
+
+        private bool BeginObservation()
+        {
+            if (!ObserverAvailable || _appPaused || _enginePaused)
+            {
+                if (!_awaitingFrame)
+                {
+                    InvalidateObservation();
+                }
+                return false;
+            }
+
+            // Sau khi trở lại từ nền, chỉ tin trạng thái trong khung hình mới.
+            _awaitingFrame = false;
+            return true;
         }
 
         /// <summary>
@@ -295,21 +418,35 @@ namespace Grapher.Tracking
 
         private void HandleTargetStatusChanged(ObserverBehaviour behaviour, TargetStatus targetStatus)
         {
-            TrackingState newState = ConvertStatus(targetStatus);
-            if (newState != _currentState)
+            if (!ObserverAvailable)
             {
-                TrackingState oldState = _currentState;
-                _currentState = newState;
-                OnTrackingStatusChanged?.Invoke(new TrackingStatusChangedEventArgs(_targetId, oldState, newState));
+                InvalidateObservation();
+            }
+            else if (!_awaitingFrame && !_appPaused && !_enginePaused)
+            {
+                ReadStatus(targetStatus);
             }
         }
 
-#if UNITY_EDITOR
-        /// <summary>
-        /// Chỉ dùng trong EditMode test để mô phỏng chuyển đổi trạng thái tracking của Vuforia.
-        /// </summary>
-        public void SetTrackingStateForEditorTest(TrackingState state)
+        private void ReadStatus(TargetStatus status)
         {
+            var state = ConvertStatus(status);
+            if (_rawStatus != status.Status || _statusInfo != status.StatusInfo || state != _currentState)
+            {
+                _rawStatus = status.Status;
+                _statusInfo = status.StatusInfo;
+                Debug.Log($"[Tracking] t={Time.unscaledTime:F3} id={_targetId} vuforia={_observer.TargetName} " +
+                    $"status={_rawStatus} info={_statusInfo} root={_graphRoot != null}", this);
+            }
+            ApplyState(state, Time.unscaledTime);
+        }
+
+        private void ApplyState(TrackingState state, float now)
+        {
+            if (state == TrackingState.Tracked)
+            {
+                LastDirectTime = now;
+            }
             if (state == _currentState)
             {
                 return;
@@ -318,6 +455,20 @@ namespace Grapher.Tracking
             var oldState = _currentState;
             _currentState = state;
             OnTrackingStatusChanged?.Invoke(new TrackingStatusChangedEventArgs(_targetId, oldState, state));
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Mô phỏng một khung hình mới trong EditMode, kể cả khi trạng thái không đổi.</summary>
+        public void SetTrackingStateForEditorTest(TrackingState state, float? unscaledTime = null)
+        {
+            if (_observer == null)
+            {
+                _observer = GetComponent<ObserverBehaviour>();
+            }
+            if (BeginObservation())
+            {
+                ApplyState(state, unscaledTime ?? Time.unscaledTime);
+            }
         }
 
         /// <summary>
