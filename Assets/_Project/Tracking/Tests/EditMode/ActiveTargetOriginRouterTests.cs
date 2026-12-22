@@ -389,5 +389,41 @@ namespace Grapher.Tracking.Tests
                 other.SetActiveRegistryForEditorTest(false);
             }
         }
+
+        [Test]
+        public void Worksheet_ObserverIsolation_EnablesOnlyRequestedObserverAndRestoresOnClear()
+        {
+            var ws01 = CreateTargetOrigin("WS-01", withGraphRoot: true);
+            var ws02 = CreateTargetOrigin("WS-02", withGraphRoot: true);
+            var ws03 = CreateTargetOrigin("WS-03", withGraphRoot: true);
+            var ws04 = CreateTargetOrigin("WS-04", withGraphRoot: true);
+
+            var obs01 = ws01.GetComponent<ImageTargetBehaviour>();
+            var obs02 = ws02.GetComponent<ImageTargetBehaviour>();
+            var obs03 = ws03.GetComponent<ImageTargetBehaviour>();
+            var obs04 = ws04.GetComponent<ImageTargetBehaviour>();
+            obs04.enabled = false;
+
+            var router = CreateWorksheetRouter(ws01, ws02, ws03, ws04);
+            router.ForceObserverIsolationForEditorTest = true;
+
+            router.RequestWorksheet("WS-01");
+            Assert.IsTrue(obs01.enabled);
+            Assert.IsFalse(obs02.enabled);
+            Assert.IsFalse(obs03.enabled);
+            Assert.IsFalse(obs04.enabled);
+
+            router.RequestWorksheet("WS-03");
+            Assert.IsFalse(obs01.enabled);
+            Assert.IsFalse(obs02.enabled);
+            Assert.IsTrue(obs03.enabled);
+            Assert.IsFalse(obs04.enabled);
+
+            router.ClearWorksheetRequest();
+            Assert.IsTrue(obs01.enabled);
+            Assert.IsTrue(obs02.enabled);
+            Assert.IsTrue(obs03.enabled);
+            Assert.IsFalse(obs04.enabled, "Observer vốn bị tắt sẵn không được bật lại.");
+        }
     }
 }

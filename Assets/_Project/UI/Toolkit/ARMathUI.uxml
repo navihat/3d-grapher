@@ -74,6 +74,17 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
+                <ui:VisualElement name="completed-lesson-dialog" class="clear-progress-overlay hidden">
+                    <ui:VisualElement class="clear-progress-dialog completed-lesson-dialog-card">
+                        <ui:Label name="completed-dialog-title" text="Bài tập đã hoàn thành" class="clear-progress-title" />
+                        <ui:Label name="completed-dialog-message" text="Bạn muốn làm lại bài từ đầu hay đến thẳng phần Khám phá AR?" class="clear-progress-message" />
+                        <ui:VisualElement class="clear-progress-actions completed-dialog-actions">
+                            <ui:Button name="mock-retry-lesson" text="Làm lại bài" class="mock-secondary-button clear-progress-action-button" />
+                            <ui:Button name="mock-direct-explore-ar" text="Khám phá AR" class="mock-primary-button clear-progress-action-button completed-dialog-explore-button" />
+                        </ui:VisualElement>
+                        <ui:Button name="mock-close-completed-dialog" text="Đóng" class="completed-dialog-close-button" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
             </ui:VisualElement>
 
             <!-- 2. Prediction question 1 -->
@@ -91,7 +102,7 @@
                     <ui:VisualElement class="progress-line" />
                     <ui:Button name="mock-p1-q3" text="" class="progress-node"><ui:Label text="3" class="progress-number" /></ui:Button>
                 </ui:VisualElement>
-                <ui:VisualElement class="template-content quiz-content">
+                <ui:ScrollView name="predict-1-scroll" class="template-content quiz-content">
                     <ui:Label text="CÂU HỎI 1" class="eyebrow" />
                     <ui:Label text="Bạn học sinh tính ∫₀²π sin x dx = [−cos x]₀²π = 0 rồi kết luận diện tích S = 0. Nhận xét nào đúng?" class="question-text" />
                     <ui:VisualElement name="ws01-q1-formatted-prompt" class="question-prompt hidden">
@@ -138,6 +149,55 @@
                         <ui:Label text="∫₀²π sin x dx = [−cos x]₀²π = 0" class="formula-text hidden" />
                         <ui:Label text="y = sin x, trục hoành, x = 0, x = 2π" class="formula-caption" />
                     </ui:VisualElement>
+                    <ui:VisualElement class="mini-graph-card">
+                        <ui:Label text="y = sin x" class="graph-equation" />
+                        <ui:VisualElement name="q1-ws01-sin-plot" class="ws01-sin-plot">
+                            <ui:VisualElement name="q1-ws01-sin-canvas" class="ws01-sin-canvas" />
+                            <ui:Label text="y" class="sin-axis-label sin-axis-y" />
+                            <ui:Label text="x" class="sin-axis-label sin-axis-x" />
+                            <ui:Label text="1" class="sin-tick-label sin-tick-y1" />
+                            <ui:Label text="0" class="sin-tick-label sin-tick-y0" />
+                            <ui:Label text="−1" class="sin-tick-label sin-tick-ym1" />
+                            <ui:Label text="0" class="sin-tick-label sin-tick-x0" />
+                            <ui:Label text="π/2" class="sin-tick-label sin-tick-xpi2" />
+                            <ui:Label text="π" class="sin-tick-label sin-tick-xpi" />
+                            <ui:Label text="3π/2" class="sin-tick-label sin-tick-x3pi2" />
+                            <ui:Label text="2π" class="sin-tick-label sin-tick-x2pi" />
+                            <ui:VisualElement name="q1-ws01-sin-legend" class="ws01-sin-legend">
+                                <ui:Label text="y = sin x" class="sin-legend-text" />
+                                <ui:Label text="0 ≤ x ≤ 2π" class="sin-legend-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="q1-ws02-parabola-plot" class="ws01-sin-plot hidden">
+                            <ui:VisualElement name="q1-ws02-parabola-canvas" class="ws01-sin-canvas" />
+                            <ui:Label text="y" class="sin-axis-label para-axis-y" />
+                            <ui:Label text="x" class="sin-axis-label para-axis-x" />
+                            <ui:Label text="1" class="sin-tick-label para-tick-y1" />
+                            <ui:Label text="0" class="sin-tick-label para-tick-x0" />
+                            <ui:Label text="1" class="sin-tick-label para-tick-x1" />
+                            <ui:Label text="2" class="sin-tick-label para-tick-x2" />
+                            <ui:Label text="(1, 1)" class="sin-tick-label para-vertex-label" />
+                            <ui:VisualElement name="q1-ws02-parabola-legend" class="ws01-sin-legend">
+                                <ui:Label text="y = 2x − x²" class="sin-legend-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="q1-ws03-two-curves-plot" class="ws01-sin-plot hidden">
+                            <ui:VisualElement name="q1-ws03-two-curves-canvas" class="ws01-sin-canvas" />
+                            <ui:Label text="y" class="sin-axis-label ws03-axis-y" />
+                            <ui:Label text="x" class="sin-axis-label ws03-axis-x" />
+                            <ui:Label text="1" class="sin-tick-label ws03-tick-y1" />
+                            <ui:Label text="0" class="sin-tick-label ws03-tick-x0" />
+                            <ui:Label text="1" class="sin-tick-label ws03-tick-x1" />
+                            <ui:Label text="(1, 1)" class="sin-tick-label ws03-pt-11" />
+                            <ui:VisualElement class="ws03-legend-blue">
+                                <ui:Label text="y = x²" class="sin-legend-text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="ws03-legend-red">
+                                <ui:Label text="y = √x" class="sin-legend-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label text="Hai phần miền đối xứng qua điểm (π, 0)" class="graph-caption" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="answer-list">
                         <ui:Button name="mock-q1-a" text="" class="answer-option">
                             <ui:Label text="A" class="answer-letter" />
@@ -160,7 +220,7 @@
                         <ui:Label text="ⓘ" class="note-icon" />
                         <ui:Label text="Hãy chọn câu trả lời dự đoán trước khi quan sát mô hình." class="note-copy" />
                     </ui:VisualElement>
-                </ui:VisualElement>
+                </ui:ScrollView>
                 <ui:VisualElement class="mock-footer">
                     <ui:Button name="mock-next-q1" text="Câu tiếp theo" class="mock-primary-button" />
                     <ui:VisualElement class="home-indicator" />
@@ -281,7 +341,7 @@
                     <ui:VisualElement class="progress-line progress-line-done" />
                     <ui:Button name="mock-p3-q3" text="" class="progress-node progress-node-active"><ui:Label text="3" class="progress-number" /></ui:Button>
                 </ui:VisualElement>
-                <ui:VisualElement class="template-content quiz-content">
+                <ui:ScrollView name="predict-3-scroll" class="template-content quiz-content">
                     <ui:Label text="CÂU HỎI 3" class="eyebrow" />
                     <ui:Label text="Lý do nào giải thích đúng nhất vì sao tích phân bằng 0 nhưng diện tích khác 0?" class="question-text" />
                     <ui:VisualElement name="ws01-q3-formatted-prompt" class="question-prompt hidden">
@@ -310,6 +370,55 @@
                             <ui:Label text="sin x dx = 0,  S ≠ 0" class="integral-expr" />
                         </ui:VisualElement>
                     </ui:VisualElement>
+                    <ui:VisualElement class="mini-graph-card">
+                        <ui:Label text="y = sin x" class="graph-equation" />
+                        <ui:VisualElement name="q3-ws01-sin-plot" class="ws01-sin-plot">
+                            <ui:VisualElement name="q3-ws01-sin-canvas" class="ws01-sin-canvas" />
+                            <ui:Label text="y" class="sin-axis-label sin-axis-y" />
+                            <ui:Label text="x" class="sin-axis-label sin-axis-x" />
+                            <ui:Label text="1" class="sin-tick-label sin-tick-y1" />
+                            <ui:Label text="0" class="sin-tick-label sin-tick-y0" />
+                            <ui:Label text="−1" class="sin-tick-label sin-tick-ym1" />
+                            <ui:Label text="0" class="sin-tick-label sin-tick-x0" />
+                            <ui:Label text="π/2" class="sin-tick-label sin-tick-xpi2" />
+                            <ui:Label text="π" class="sin-tick-label sin-tick-xpi" />
+                            <ui:Label text="3π/2" class="sin-tick-label sin-tick-x3pi2" />
+                            <ui:Label text="2π" class="sin-tick-label sin-tick-x2pi" />
+                            <ui:VisualElement name="q3-ws01-sin-legend" class="ws01-sin-legend">
+                                <ui:Label text="y = sin x" class="sin-legend-text" />
+                                <ui:Label text="0 ≤ x ≤ 2π" class="sin-legend-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="q3-ws02-parabola-plot" class="ws01-sin-plot hidden">
+                            <ui:VisualElement name="q3-ws02-parabola-canvas" class="ws01-sin-canvas" />
+                            <ui:Label text="y" class="sin-axis-label para-axis-y" />
+                            <ui:Label text="x" class="sin-axis-label para-axis-x" />
+                            <ui:Label text="1" class="sin-tick-label para-tick-y1" />
+                            <ui:Label text="0" class="sin-tick-label para-tick-x0" />
+                            <ui:Label text="1" class="sin-tick-label para-tick-x1" />
+                            <ui:Label text="2" class="sin-tick-label para-tick-x2" />
+                            <ui:Label text="(1, 1)" class="sin-tick-label para-vertex-label" />
+                            <ui:VisualElement name="q3-ws02-parabola-legend" class="ws01-sin-legend">
+                                <ui:Label text="y = 2x − x²" class="sin-legend-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="q3-ws03-two-curves-plot" class="ws01-sin-plot hidden">
+                            <ui:VisualElement name="q3-ws03-two-curves-canvas" class="ws01-sin-canvas" />
+                            <ui:Label text="y" class="sin-axis-label ws03-axis-y" />
+                            <ui:Label text="x" class="sin-axis-label ws03-axis-x" />
+                            <ui:Label text="1" class="sin-tick-label ws03-tick-y1" />
+                            <ui:Label text="0" class="sin-tick-label ws03-tick-x0" />
+                            <ui:Label text="1" class="sin-tick-label ws03-tick-x1" />
+                            <ui:Label text="(1, 1)" class="sin-tick-label ws03-pt-11" />
+                            <ui:VisualElement class="ws03-legend-blue">
+                                <ui:Label text="y = x²" class="sin-legend-text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="ws03-legend-red">
+                                <ui:Label text="y = √x" class="sin-legend-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label text="Hai phần miền đối xứng qua điểm (π, 0)" class="graph-caption" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="answer-list">
                         <ui:Button name="mock-q3-a" text="" class="answer-option">
                             <ui:Label text="A" class="answer-letter" />
@@ -332,7 +441,7 @@
                         <ui:Label text="ⓘ" class="note-icon" />
                         <ui:Label text="Sau khi hoàn tất dự đoán, hãy quét đúng phiếu WS-01." class="note-copy" />
                     </ui:VisualElement>
-                </ui:VisualElement>
+                </ui:ScrollView>
                 <ui:VisualElement class="mock-footer">
                     <ui:Button name="mock-finish-prediction" text="Hoàn tất dự đoán" class="mock-primary-button" />
                     <ui:VisualElement class="home-indicator" />
@@ -381,24 +490,17 @@
                         <ui:Label text="QUAN SÁT" class="observe-hint-title" />
                         <ui:Label text="Đồ thị cắt Ox tại x = π. Hai miền nằm hai phía của trục hoành." class="observe-hint-copy" />
                     </ui:VisualElement>
-                    <ui:Label text="CHỌN TRỤC QUAY" class="axis-choice-heading" />
-                    <ui:VisualElement class="axis-preview-cards flow-axis-cards">
-                        <ui:Button name="flow-axis-ox" text="" class="axis-preview-card flow-axis-card">
-                            <ui:VisualElement class="axis-preview-icon">
-                                <ui:VisualElement class="axis-icon axis-icon--ox" />
-                                <ui:Label text="Ox" class="axis-preview-tag" />
-                            </ui:VisualElement>
-                            <ui:Label text="Quay quanh trục Ox" class="axis-preview-title" />
-                            <ui:Label text="Đang hỗ trợ" class="axis-preview-status axis-preview-status--enabled" />
-                        </ui:Button>
-                        <ui:Button name="flow-axis-oy" text="" class="axis-preview-card axis-preview-card--disabled flow-axis-card">
-                            <ui:VisualElement class="axis-preview-icon">
-                                <ui:VisualElement class="axis-icon axis-icon--oy" />
-                                <ui:Label text="Oy" class="axis-preview-tag" />
-                            </ui:VisualElement>
-                            <ui:Label text="Quay quanh trục Oy" class="axis-preview-title" />
-                            <ui:Label text="Chưa hỗ trợ" class="axis-preview-status" />
-                        </ui:Button>
+                    <ui:VisualElement class="axis-choice-panel">
+                        <ui:Label text="CHỌN TRỤC QUAY" class="axis-choice-heading" />
+                        <ui:VisualElement class="axis-preview-cards flow-axis-cards">
+                            <ui:Button name="flow-axis-ox" text="" class="axis-preview-card flow-axis-card">
+                                <ui:VisualElement class="axis-preview-icon">
+                                    <ui:VisualElement class="axis-icon axis-icon--ox" />
+                                    <ui:Label text="Ox" class="axis-preview-tag" />
+                                </ui:VisualElement>
+                                <ui:Label text="Quay quanh trục Ox" class="axis-preview-title" />
+                            </ui:Button>
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="mock-footer">
@@ -415,55 +517,28 @@
                     <ui:Label text="AR" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="observe-viewport region-observe-viewport">
-                    <ui:VisualElement name="regions-ar-drag-surface" class="ar-drag-surface" />
-                    <ui:VisualElement class="ar-graph-card">
-                        <ui:Label text="y = sin x" class="ar-graph-equation" />
-                        <ui:VisualElement name="regions-ws01-plot" class="ws01-sin-plot">
-                            <ui:VisualElement name="regions-ws01-canvas" class="ws01-sin-canvas" />
-                            <ui:Label text="y" class="sin-axis-label sin-axis-y" />
-                            <ui:Label text="x" class="sin-axis-label sin-axis-x" />
-                            <ui:Label text="1" class="sin-tick-label sin-tick-y1" />
-                            <ui:Label text="0" class="sin-tick-label sin-tick-y0" />
-                            <ui:Label text="−1" class="sin-tick-label sin-tick-ym1" />
-                            <ui:Label text="0" class="sin-tick-label sin-tick-x0" />
-                            <ui:Label text="π/2" class="sin-tick-label sin-tick-xpi2" />
-                            <ui:Label text="π" class="sin-tick-label sin-tick-xpi" />
-                            <ui:Label text="3π/2" class="sin-tick-label sin-tick-x3pi2" />
-                            <ui:Label text="2π" class="sin-tick-label sin-tick-x2pi" />
-                            <ui:VisualElement class="ws01-sin-legend">
-                                <ui:Label text="y = sin x" class="sin-legend-text" />
-                                <ui:Label text="0 ≤ x ≤ 2π" class="sin-legend-text" />
+                    <ui:VisualElement name="regions-ar-drag-surface" class="ar-drag-surface">
+                        <ui:VisualElement name="regions-hotspot-overlay" class="hotspot-markers-overlay hidden" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="ar-graph-card ar-guide-card">
+                        <ui:VisualElement class="ar-guide-header">
+                            <ui:Label text="y = sin x" class="ar-graph-equation" />
+                            <ui:Label text="HƯỚNG DẪN" class="ar-guide-badge" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="regions-interaction-guide" class="ar-guide-list">
+                            <ui:VisualElement class="ar-guide-row">
+                                <ui:Label text="•" class="ar-guide-bullet" />
+                                <ui:Label name="regions-guide-hotspot" text="Chạm điểm sáng (hotspot) để xem công thức và tọa độ." class="ar-guide-text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="ar-guide-row">
+                                <ui:Label text="•" class="ar-guide-bullet" />
+                                <ui:Label name="regions-guide-zoom" text="Chụm hoặc tách 2 ngón tay để phóng to / thu nhỏ mô hình." class="ar-guide-text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="ar-guide-row ar-guide-row--last">
+                                <ui:Label text="•" class="ar-guide-bullet" />
+                                <ui:Label name="regions-guide-rotate" text="Kéo 1 ngón tay để xoay mô hình theo nhiều góc nhìn." class="ar-guide-text" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement name="regions-ws02-plot" class="ws01-sin-plot hidden">
-                            <ui:VisualElement name="regions-ws02-canvas" class="ws01-sin-canvas" />
-                            <ui:Label text="y" class="sin-axis-label para-axis-y" />
-                            <ui:Label text="x" class="sin-axis-label para-axis-x" />
-                            <ui:Label text="1" class="sin-tick-label para-tick-y1" />
-                            <ui:Label text="0" class="sin-tick-label para-tick-x0" />
-                            <ui:Label text="1" class="sin-tick-label para-tick-x1" />
-                            <ui:Label text="2" class="sin-tick-label para-tick-x2" />
-                            <ui:Label text="(1, 1)" class="sin-tick-label para-vertex-label" />
-                            <ui:VisualElement class="ws01-sin-legend">
-                                <ui:Label text="y = 2x − x²" class="sin-legend-text" />
-                            </ui:VisualElement>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="regions-ws03-plot" class="ws01-sin-plot hidden">
-                            <ui:VisualElement name="regions-ws03-canvas" class="ws01-sin-canvas" />
-                            <ui:Label text="y" class="sin-axis-label ws03-axis-y" />
-                            <ui:Label text="x" class="sin-axis-label ws03-axis-x" />
-                            <ui:Label text="1" class="sin-tick-label ws03-tick-y1" />
-                            <ui:Label text="0" class="sin-tick-label ws03-tick-x0" />
-                            <ui:Label text="1" class="sin-tick-label ws03-tick-x1" />
-                            <ui:Label text="(1, 1)" class="sin-tick-label ws03-pt-11" />
-                            <ui:VisualElement class="ws03-legend-blue">
-                                <ui:Label text="y = x²" class="sin-legend-text" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="ws03-legend-red">
-                                <ui:Label text="y = √x" class="sin-legend-text" />
-                            </ui:VisualElement>
-                        </ui:VisualElement>
-                        <ui:Label text="Hai phần miền đối xứng qua điểm (π, 0)" class="graph-caption" />
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="mock-footer">
@@ -559,7 +634,9 @@
                     <ui:Label text="WS-01" class="header-counter" />
                 </ui:VisualElement>
                 <ui:VisualElement class="explore-viewport">
-                    <ui:VisualElement name="explore-ar-drag-surface" class="ar-drag-surface" />
+                    <ui:VisualElement name="explore-ar-drag-surface" class="ar-drag-surface">
+                        <ui:VisualElement name="explore-hotspot-overlay" class="hotspot-markers-overlay hidden" picking-mode="Ignore" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="explore-graph-card hidden">
                         <ui:Label text="y = sin x" class="ar-graph-equation" />
                         <ui:VisualElement class="ar-graph explore-graph">
@@ -583,7 +660,7 @@
                         </ui:VisualElement>
                         <ui:VisualElement class="hotspot-note">
                             <ui:Label text="i" class="hotspot-icon" />
-                            <ui:Label text="Chạm gần đường cong, cận hoặc bán kính để xem dữ kiện." class="hotspot-copy" />
+                            <ui:Label name="explore-mode-note" text="Mỗi lát cắt vuông góc Ox là hình tròn (hoặc vành khăn); thể tích bằng tích phân diện tích mặt cắt S(x)." class="hotspot-copy" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
@@ -648,17 +725,6 @@
                         </ui:VisualElement>
                         <ui:Label text="Quay quanh&#10;trục Ox" class="axis-label" picking-mode="Ignore" />
                     </ui:Button>
-
-                    <ui:Button name="card-oy" text="" class="axis-card">
-                        <ui:VisualElement class="check-badge" picking-mode="Ignore">
-                            <ui:VisualElement class="check-badge-icon" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement class="axis-diagram" picking-mode="Ignore">
-                            <ui:VisualElement name="icon-oy" class="axis-icon axis-icon--oy" picking-mode="Ignore" />
-                            <ui:Label text="Oy" class="axis-tag axis-tag--oy" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:Label text="Quay quanh&#10;trục Oy" class="axis-label" picking-mode="Ignore" />
-                    </ui:Button>
                 </ui:VisualElement>
                 <ui:VisualElement class="primary-btn-shell">
                     <ui:VisualElement class="primary-btn-shadow" picking-mode="Ignore" />
@@ -703,6 +769,11 @@
         <!-- Floating Feedback / Error Banner (Vietnamese) — top-level overlay above all flow screens -->
         <ui:VisualElement name="feedback-banner" class="feedback-banner hidden" picking-mode="Ignore">
             <ui:Label name="feedback-text" text="" class="feedback-text" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- Anchored Hotspot Callout Popover — appears at tapped point -->
+        <ui:VisualElement name="hotspot-popover" class="hotspot-popover hidden" picking-mode="Ignore">
+            <ui:Label name="hotspot-popover-text" text="" class="hotspot-popover-text" picking-mode="Ignore" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

@@ -46,12 +46,18 @@ namespace Grapher.Tracking
 
         [SerializeField, HideInInspector] private bool _hasConfiguredDefault;
 
+        private const float ExtendedSlotReleaseDelaySeconds = 0.2f;
+
         private ObserverBehaviour _observer;
         private VuforiaApplication _application;
         private World _world;
         private bool _appPaused;
         private bool _enginePaused;
         private bool _awaitingFrame;
+        private float _extendedSinceTime = -1f;
+        private bool _reEnableObserverNextFrame;
+        private bool _observerSuppressedByRouter;
+        private bool _disabledObserverByRouter;
         private Status _rawStatus;
         private StatusInfo _statusInfo;
         private TrackingState _currentState = TrackingState.Unknown;
@@ -135,6 +141,10 @@ namespace Grapher.Tracking
 
         private void OnDisable()
         {
+            _reEnableObserverNextFrame = false;
+            _extendedSinceTime = -1f;
+            _observerSuppressedByRouter = false;
+            _disabledObserverByRouter = false;
             ActiveInstances.Remove(this);
             if (_application != null)
             {
@@ -205,6 +215,108 @@ namespace Grapher.Tracking
             {
                 BindWorld();
             }
+        }
+
+        private void Update()
+        {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            if (_reEnableObserverNextFrame)
+            {
+                _reEnableObserverNextFrame = false;
+                if (!_observerSuppressedByRouter && _observer != null && isActiveAndEnabled)
+                {
+                    _observer.enabled = true;
+                }
+
+                return;
+            }
+
+            if (_observerSuppressedByRouter)
+            {
+                _extendedSinceTime = -1f;
+                return;
+            }
+
+            if (_currentState == TrackingState.ExtendedTracked)
+            {
+                if (_extendedSinceTime < 0f)
+                {
+                    _extendedSinceTime = Time.unscaledTime;
+                }
+                else if (Time.unscaledTime - _extendedSinceTime >= ExtendedSlotReleaseDelaySeconds)
+                {
+                    ReleaseExtendedTrackingSlot();
+                }
+            }
+            else
+            {
+                _extendedSinceTime = -1f;
+            }
+        }
+
+        internal void SetObserverSuppressedByRouter(bool suppressed)
+        {
+            if (_observer == null)
+            {
+                _observer = GetComponent<ObserverBehaviour>();
+            }
+
+            if (_observerSuppressedByRouter == suppressed)
+            {
+                if (!suppressed && _disabledObserverByRouter && _observer != null && isActiveAndEnabled)
+                {
+                    _disabledObserverByRouter = false;
+                    _observer.enabled = true;
+                }
+
+                return;
+            }
+
+            _observerSuppressedByRouter = suppressed;
+            _reEnableObserverNextFrame = false;
+            _extendedSinceTime = -1f;
+
+            if (suppressed)
+            {
+                if (_observer != null && _observer.enabled)
+                {
+                    _observer.enabled = false;
+                    _disabledObserverByRouter = true;
+                }
+
+                InvalidateObservation();
+            }
+            else
+            {
+                if (_disabledObserverByRouter && _observer != null && isActiveAndEnabled)
+                {
+                    _disabledObserverByRouter = false;
+                    _observer.enabled = true;
+                }
+
+                InvalidateObservation();
+            }
+        }
+
+        internal void ReleaseExtendedTrackingSlot()
+        {
+            if (!Application.isPlaying
+                || _observerSuppressedByRouter
+                || _observer == null
+                || !_observer.enabled
+                || _currentState != TrackingState.ExtendedTracked)
+            {
+                return;
+            }
+
+            _observer.enabled = false;
+            _reEnableObserverNextFrame = true;
+            _extendedSinceTime = -1f;
+            InvalidateObservation();
         }
 
         private void InvalidateObservation()
