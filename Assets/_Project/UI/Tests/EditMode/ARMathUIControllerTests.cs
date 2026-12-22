@@ -667,26 +667,50 @@ namespace Grapher.UI.Tests
             Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
             Assert.That(feedbackBanner.ClassListContains("hidden"), Is.False);
 
+            Submit(_root.Q<Button>("mock-p1-q3"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+            Assert.That(feedbackBanner.ClassListContains("hidden"), Is.False);
+
             // Answer Q1 -> feedback clears and can navigate to Q2 via button 2
             Submit(_root.Q<Button>("mock-q1-d"));
             Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
             Submit(_root.Q<Button>("mock-p1-q2"));
             Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
 
-            // Unanswered Q2 -> blocked on next and on button 3
+            // Unanswered Q2 -> blocked on next and on button 3, but allowed to go back to Q1 via button 1
             Submit(_root.Q<Button>("mock-p2-q3"));
             Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
             Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("chọn đáp án cho câu hiện tại"));
+
+            Submit(_root.Q<Button>("mock-next-q2"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("chọn đáp án cho câu hiện tại"));
+
+            Submit(_root.Q<Button>("mock-p2-q1"));
+            Assert.That(_root.Q("screen-predict-1").ClassListContains("hidden"), Is.False);
+            Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q<Button>("mock-q1-d").ClassListContains("answer-option--selected"), Is.True);
+
+            Submit(_root.Q<Button>("mock-p1-q2"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
 
             // Answer Q2 -> navigate to Q3
             Submit(_root.Q<Button>("mock-q2-d"));
             Submit(_root.Q<Button>("mock-next-q2"));
             Assert.That(_root.Q("screen-predict-3").ClassListContains("hidden"), Is.False);
 
-            // Unanswered Q3 -> blocked on finish
+            // Unanswered Q3 -> blocked on finish, but allowed to jump back to Q2/Q1
             Submit(_root.Q<Button>("mock-finish-prediction"));
             Assert.That(_root.Q("screen-scan-worksheet").ClassListContains("hidden"), Is.True);
             Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("Câu 3"));
+
+            Submit(_root.Q<Button>("mock-p3-q2"));
+            Assert.That(_root.Q("screen-predict-2").ClassListContains("hidden"), Is.False);
+            Assert.That(feedbackBanner.ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q<Button>("mock-q2-d").ClassListContains("answer-option--selected"), Is.True);
+
+            Submit(_root.Q<Button>("mock-p2-q3"));
+            Assert.That(_root.Q("screen-predict-3").ClassListContains("hidden"), Is.False);
 
             // Answer Q3 -> jump back to Q1 via button 1, verify answer preserved, jump to Q3 and finish
             Submit(_root.Q<Button>("mock-q3-d"));
@@ -1402,8 +1426,8 @@ namespace Grapher.UI.Tests
             var feedbackLabel = _root.Q<Label>("feedback-text");
             var initialStatusRef = statusLabel.text;
             var initialFeedbackRef = feedbackLabel.text;
-            Assert.That(initialStatusRef, Does.Contain("WS-02"));
             Assert.That(initialStatusRef, Does.Contain("WS-01"));
+            Assert.That(initialStatusRef, Does.Not.Contain("Đang thấy"));
 
             _controller.SyncTrackingState();
             _controller.SyncTrackingState();
@@ -1555,7 +1579,8 @@ namespace Grapher.UI.Tests
                 AssertFlowScreen("screen-scan-worksheet");
                 Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
                 Assert.That(_root.Q<Label>("scan-status-text").text,
-                    Is.EqualTo("Đang thấy WS-01. Hãy đưa phiếu WS-02 vào khung."));
+                    Is.EqualTo("Phiếu WS-02 chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera."));
+                Assert.That(_root.Q<Label>("scan-status-text").text, Does.Not.Contain("Đang thấy WS-01"));
 
                 // WS-02 becomes Direct while WS-01 is still directly visible (OtherDirectId != null).
                 tracking.State = WorksheetTrackingState.Direct;
@@ -1830,8 +1855,9 @@ namespace Grapher.UI.Tests
 
                 var statusLabel = _root.Q<Label>("scan-status-text");
                 var feedbackLabel = _root.Q<Label>("feedback-text");
-                Assert.That(statusLabel.text, Is.EqualTo("Đang thấy WS-02. Hãy đưa phiếu WS-01 vào khung."));
-                Assert.That(feedbackLabel.text, Is.EqualTo("Đang thấy WS-02. Hãy đưa phiếu WS-01 vào khung."));
+                Assert.That(statusLabel.text, Is.EqualTo("Phiếu WS-01 chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera."));
+                Assert.That(feedbackLabel.text, Is.EqualTo("Phiếu WS-01 chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera."));
+                Assert.That(feedbackLabel.text, Does.Not.Contain("Đang thấy WS-02"));
 
                 var statusRef = statusLabel.text;
                 var feedbackRef = feedbackLabel.text;
@@ -1947,15 +1973,18 @@ namespace Grapher.UI.Tests
                 Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
                 Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
 
-                // Extended while still inside viewport keeps Solid visible.
+                // Extended hides all graph layers immediately (direct-only visibility), even while inside viewport.
                 tracking.State = WorksheetTrackingState.Extended;
                 tracking.InViewport = true;
                 _controller.SyncTrackingState();
-                Assert.That(_controller.IsGraphVisible, Is.True);
-                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
-                Assert.That(_graphRenderer.Layers[GraphLayer.Area], Is.False);
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Axes], Is.False);
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.False);
+                Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("Mất dấu phiếu bài tập"));
 
-                // Extended moved outside viewport hides all layers.
+                // Extended moved outside viewport keeps all layers hidden.
                 tracking.InViewport = false;
                 _controller.SyncTrackingState();
                 Assert.That(_controller.IsGraphVisible, Is.False);
@@ -2660,7 +2689,6 @@ namespace Grapher.UI.Tests
                             new HotspotInfo(HotspotKind.LowerBound, new Vector3(0f, 0f, 0f), null, 0f),
                             new HotspotInfo(HotspotKind.UpperBound, new Vector3(Mathf.PI * 2f, 0f, 0f), null, Mathf.PI * 2f)
                         },
-                        ExpectedTags = new[] { "y = sin x", "a = 0", "b = 2π" },
                         ExpectedClasses = new[] { "hotspot-marker--curve", "hotspot-marker--bound", "hotspot-marker--bound" }
                     },
                     new
@@ -2674,7 +2702,6 @@ namespace Grapher.UI.Tests
                             new HotspotInfo(HotspotKind.UpperBound, new Vector3(2f, 0f, 0f), null, 2f),
                             new HotspotInfo(HotspotKind.OuterRadius, new Vector3(1f, 1f, 0f), null, 1f)
                         },
-                        ExpectedTags = new[] { "y = 2x − x²", "a = 0", "b = 2", "R = 1" },
                         ExpectedClasses = new[] { "hotspot-marker--curve", "hotspot-marker--bound", "hotspot-marker--bound", "hotspot-marker--outer-radius" }
                     },
                     new
@@ -2690,7 +2717,6 @@ namespace Grapher.UI.Tests
                             new HotspotInfo(HotspotKind.OuterRadius, new Vector3(0.25f, 0.5f, 0f), null, 0.5f),
                             new HotspotInfo(HotspotKind.InnerRadius, new Vector3(0.25f, 0.0625f, 0f), null, 0.0625f)
                         },
-                        ExpectedTags = new[] { "y = √x", "y = x²", "a = 0", "b = 1", "R = 0.5", "r = 0.0625" },
                         ExpectedClasses = new[]
                         {
                             "hotspot-marker--curve",
@@ -2716,7 +2742,6 @@ namespace Grapher.UI.Tests
                         _root.Q<VisualElement>("regions-hotspot-overlay"),
                         _root.Q<VisualElement>("explore-hotspot-overlay"),
                         testCase.Hotspots,
-                        testCase.ExpectedTags,
                         testCase.ExpectedClasses,
                         spaceObject.transform,
                         camera);
@@ -2729,7 +2754,6 @@ namespace Grapher.UI.Tests
                         _root.Q<VisualElement>("explore-hotspot-overlay"),
                         _root.Q<VisualElement>("regions-hotspot-overlay"),
                         testCase.Hotspots,
-                        testCase.ExpectedTags,
                         testCase.ExpectedClasses,
                         spaceObject.transform,
                         camera);
@@ -3072,17 +3096,359 @@ namespace Grapher.UI.Tests
             }
         }
 
+        [TestCase("mock-lesson-1", "WS-01", "WS-03")]
+        [TestCase("mock-lesson-2", "WS-02", "WS-01")]
+        [TestCase("mock-lesson-3", "WS-03", "WS-01")]
+        public void GraphDisplay_WhenSelectedIsExtendedAndAnotherWorksheetIsDirect_HidesGraphAndWarns_ThenRecovers(
+            string lessonButton, string targetId, string otherDirectId)
+        {
+            var originGo = new GameObject("SwitchOrigin_" + targetId);
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = targetId,
+                    State = WorksheetTrackingState.Direct,
+                    Origin = originGo.transform,
+                    InViewport = true,
+                    LastDirectTime = 1f,
+                    OtherDirectId = null
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                NavigateThroughScanToRegions(lessonButton);
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+
+                // Selected marker drops to Extended (still in viewport) while another marker is Direct.
+                tracking.State = WorksheetTrackingState.Extended;
+                tracking.InViewport = true;
+                tracking.OtherDirectId = otherDirectId;
+                _controller.SyncTrackingState();
+
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.False);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Curve], Is.False);
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.False);
+                Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("Mất dấu phiếu bài tập"));
+                Assert.That(_root.Q<Label>("feedback-text").text, Does.Not.Contain("Đang thấy"));
+
+                // Camera returns to the selected worksheet directly -> clears warning and restores graph without redraw.
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.OtherDirectId = null;
+                _controller.SyncTrackingState();
+
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.Layers[GraphLayer.Solid], Is.True);
+                Assert.That(_root.Q("feedback-banner").ClassListContains("hidden"), Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
+        [Test]
+        public void SwitchingLesson_FromWs03ToWs01_ClearsWs03GraphAndStatus_AndDrawsWs01()
+        {
+            var ws03OriginGo = new GameObject("Switch_WS03");
+            var ws01OriginGo = new GameObject("Switch_WS01");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-03",
+                    State = WorksheetTrackingState.Direct,
+                    Origin = ws03OriginGo.transform,
+                    InViewport = true,
+                    LastDirectTime = 1f
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+
+                // Scan WS-03 successfully -> observe screen displays WS-03 graph.
+                Submit(_root.Q<Button>("mock-lesson-3"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-a"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-a"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sqrt(x)"));
+                Assert.That(_graphRenderer.LastLowerExpression, Is.EqualTo("x^2"));
+                Assert.That(_controller.IsGraphVisible, Is.True);
+
+                // Go back to lesson select and switch to WS-01.
+                Submit(_root.Q<Button>("mock-back-graph"));
+                Submit(_root.Q<Button>("mock-back-scan"));
+                Submit(_root.Q<Button>("mock-back-predict-3"));
+                Submit(_root.Q<Button>("mock-back-predict-2"));
+                Submit(_root.Q<Button>("mock-back-predict-1"));
+                AssertFlowScreen("screen-lesson-select");
+
+                // Simulate WS-03 still seen directly while user starts WS-01.
+                tracking.ResolvedId = "WS-03";
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.Origin = ws03OriginGo.transform;
+                tracking.OtherDirectId = "WS-03";
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Assert.That(_controller.SelectedWorksheetId, Is.EqualTo("WS-01"));
+                Assert.That(_controller.IsGraphVisible, Is.False);
+                Assert.That(_graphRenderer.ClearCallCount, Is.GreaterThanOrEqualTo(1));
+
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-a"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-a"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                AssertFlowScreen("screen-scan-worksheet");
+
+                var scanStatus = _root.Q<Label>("scan-status-text").text;
+                Assert.That(scanStatus, Does.Contain("WS-01"));
+                Assert.That(scanStatus, Does.Not.Contain("Đã nhận diện marker WS-03"));
+
+                // Pressing scan while only WS-03 is Direct must NOT draw WS-01 and must warn about WS-03.
+                var drawCountBefore = _graphRenderer.DrawCallCount;
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(drawCountBefore));
+                Assert.That(_root.Q<Label>("feedback-text").text, Does.Contain("Chưa nhận diện WS-01"));
+                Assert.That(_root.Q<Label>("feedback-text").text, Does.Not.Contain("Đang thấy WS-03"));
+
+                // Move camera to WS-01 -> draws sin(x) on WS-01 origin and enters WS-01 observe screen.
+                tracking.ResolvedId = "WS-01";
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.Origin = ws01OriginGo.transform;
+                tracking.OtherDirectId = null;
+                _controller.SyncTrackingState();
+
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(drawCountBefore + 1));
+                Assert.That(_graphRenderer.LastExpression, Is.EqualTo("sin(x)"));
+                Assert.That(_graphRenderer.LastLowerExpression, Is.Null);
+                Assert.That(_graphRenderer.LastDrawParent, Is.EqualTo(ws01OriginGo.transform));
+                Assert.That(_controller.IsGraphVisible, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(ws03OriginGo);
+                Object.DestroyImmediate(ws01OriginGo);
+            }
+        }
+
+        [Test]
+        public void DirectConfirmDelay_OnScanAndGraphScreens_RequiresContinuousTenthSecond()
+        {
+            var originGo = new GameObject("WS01Origin");
+            try
+            {
+                var tracking = new FakeWorksheetTracking
+                {
+                    ResolvedId = "WS-01",
+                    State = WorksheetTrackingState.Lost,
+                    Origin = originGo.transform,
+                    InViewport = false
+                };
+                _controller.SetDependencies(tracking, _graphRenderer);
+                Assert.That(_controller.DirectConfirmDelaySeconds, Is.EqualTo(0.1f).Within(1e-5f));
+
+                Submit(_root.Q<Button>("mock-lesson-1"));
+                Submit(_root.Q<Button>("mock-start-lesson"));
+                Submit(_root.Q<Button>("mock-q1-b"));
+                Submit(_root.Q<Button>("mock-next-q1"));
+                Submit(_root.Q<Button>("mock-q2-d"));
+                Submit(_root.Q<Button>("mock-next-q2"));
+                Submit(_root.Q<Button>("mock-q3-a"));
+                Submit(_root.Q<Button>("mock-finish-prediction"));
+                Submit(_root.Q<Button>("mock-scan-continue"));
+                AssertFlowScreen("screen-scan-worksheet");
+
+                tracking.State = WorksheetTrackingState.Direct;
+                tracking.InViewport = true;
+                _controller.SyncTrackingState(1.00f, applyConfirmDelay: true);
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                _controller.SyncTrackingState(1.05f, applyConfirmDelay: true);
+                _controller.SyncTrackingState(1.09f, applyConfirmDelay: true);
+                AssertFlowScreen("screen-scan-worksheet");
+                Assert.That(_graphRenderer.DrawCallCount, Is.Zero);
+
+                _controller.SyncTrackingState(1.10f, applyConfirmDelay: true);
+                AssertFlowScreen("screen-observe-graph");
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+                Assert.That(_controller.IsGraphVisible, Is.True);
+
+                // Dropping out of Direct hides graph immediately.
+                tracking.State = WorksheetTrackingState.Lost;
+                _controller.SyncTrackingState(2.00f, applyConfirmDelay: true);
+                Assert.That(_controller.IsGraphVisible, Is.False);
+
+                // Brief glitch resets confirmation timer.
+                tracking.State = WorksheetTrackingState.Direct;
+                _controller.SyncTrackingState(2.05f, applyConfirmDelay: true);
+                Assert.That(_controller.IsGraphVisible, Is.False);
+
+                tracking.State = WorksheetTrackingState.Lost;
+                _controller.SyncTrackingState(2.08f, applyConfirmDelay: true);
+                Assert.That(_controller.IsGraphVisible, Is.False);
+
+                tracking.State = WorksheetTrackingState.Direct;
+                _controller.SyncTrackingState(2.10f, applyConfirmDelay: true);
+                _controller.SyncTrackingState(2.19f, applyConfirmDelay: true);
+                Assert.That(_controller.IsGraphVisible, Is.False);
+
+                _controller.SyncTrackingState(2.20f, applyConfirmDelay: true);
+                Assert.That(_controller.IsGraphVisible, Is.True);
+                Assert.That(_graphRenderer.DrawCallCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(originGo);
+            }
+        }
+
+        [Test]
+        public void PredictionQuestions1And3_ShowMatchingLessonPlotIllustration_ForAllThreeLessons()
+        {
+            var cases = new[]
+            {
+                new
+                {
+                    Button = "mock-lesson-1",
+                    ExpectedEquation = "y = sin x",
+                    ShowSin = true,
+                    ShowParabola = false,
+                    ShowTwoCurves = false,
+                    ExpectedCaptionPart = "(π, 0)",
+                    ForbidPi = false
+                },
+                new
+                {
+                    Button = "mock-lesson-2",
+                    ExpectedEquation = "y = 2x-x²",
+                    ShowSin = false,
+                    ShowParabola = true,
+                    ShowTwoCurves = false,
+                    ExpectedCaptionPart = "2x − x²",
+                    ForbidPi = true
+                },
+                new
+                {
+                    Button = "mock-lesson-3",
+                    ExpectedEquation = "y = √x và y = x²",
+                    ShowSin = false,
+                    ShowParabola = false,
+                    ShowTwoCurves = true,
+                    ExpectedCaptionPart = "√x và y = x²",
+                    ForbidPi = true
+                }
+            };
+
+            var screenSpecs = new[]
+            {
+                new { Name = "screen-predict-1", Prefix = "q1-" },
+                new { Name = "screen-predict-2", Prefix = string.Empty },
+                new { Name = "screen-predict-3", Prefix = "q3-" }
+            };
+
+            foreach (var lessonCase in cases)
+            {
+                Submit(_root.Q<Button>(lessonCase.Button));
+                foreach (var screenSpec in screenSpecs)
+                {
+                    var screen = _root.Q<VisualElement>(screenSpec.Name);
+                    Assert.That(screen.Q<VisualElement>(screenSpec.Prefix + "ws01-sin-plot").ClassListContains("hidden"),
+                        Is.EqualTo(!lessonCase.ShowSin), $"{lessonCase.Button} {screenSpec.Name} sin");
+                    Assert.That(screen.Q<VisualElement>(screenSpec.Prefix + "ws02-parabola-plot").ClassListContains("hidden"),
+                        Is.EqualTo(!lessonCase.ShowParabola), $"{lessonCase.Button} {screenSpec.Name} parabola");
+                    Assert.That(screen.Q<VisualElement>(screenSpec.Prefix + "ws03-two-curves-plot").ClassListContains("hidden"),
+                        Is.EqualTo(!lessonCase.ShowTwoCurves), $"{lessonCase.Button} {screenSpec.Name} two-curves");
+
+                    Assert.That(screen.Q<Label>(className: "graph-equation").text, Is.EqualTo(lessonCase.ExpectedEquation));
+                    var caption = screen.Q<Label>(className: "graph-caption").text;
+                    Assert.That(caption, Does.Contain(lessonCase.ExpectedCaptionPart));
+                    if (lessonCase.ForbidPi)
+                    {
+                        Assert.That(caption, Does.Not.Contain("π"));
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ExploreTabs_UpdatePedagogicalModeNote_ForAreaSolidAndDisks()
+        {
+            const string areaNote = "Quan sát miền phẳng giới hạn trên [a; b] để xác định cận tích phân và vị trí đồ thị so với trục Ox.";
+            const string solidNote = "Mỗi lát cắt vuông góc Ox là hình tròn (hoặc vành khăn); thể tích bằng tích phân diện tích mặt cắt S(x).";
+            const string disksNote = "Kéo thanh trượt tăng số đĩa n để thấy tổng thể tích các hình trụ mỏng tiến dần tới thể tích khối tròn xoay.";
+
+            var noteLabel = _root.Q<Label>("explore-mode-note");
+            Assert.That(noteLabel, Is.Not.Null);
+            Assert.That(noteLabel.text, Does.Not.Contain("Chạm gần đường cong"));
+
+            // WS-01 and WS-02 support all 3 tabs.
+            foreach (var spec in new[] { ("mock-lesson-1", "WS-01"), ("mock-lesson-2", "WS-02") })
+            {
+                _targetOrigin.TargetId = spec.Item2;
+                _targetOrigin.IsTracked = true;
+                NavigateThroughScanToRegions(spec.Item1);
+                Submit(_root.Q<Button>("mock-view-result"));
+                Submit(_root.Q<Button>("mock-view-details"));
+                Submit(_root.Q<Button>("mock-explore-ar"));
+                AssertFlowScreen("screen-ar-explore");
+
+                Assert.That(noteLabel.text, Is.EqualTo(solidNote));
+
+                Submit(_root.Q<Button>("mock-tab-whole"));
+                Assert.That(noteLabel.text, Is.EqualTo(areaNote));
+
+                Submit(_root.Q<Button>("mock-tab-bottom"));
+                Assert.That(noteLabel.text, Is.EqualTo(disksNote));
+
+                Submit(_root.Q<Button>("mock-tab-top"));
+                Assert.That(noteLabel.text, Is.EqualTo(solidNote));
+
+                Submit(_root.Q<Button>("mock-back-details"));
+            }
+
+            // WS-03 hides Disks tab and switches cleanly between Area and Solid notes.
+            _targetOrigin.TargetId = "WS-03";
+            _targetOrigin.IsTracked = true;
+            NavigateThroughScanToRegions("mock-lesson-3");
+            Submit(_root.Q<Button>("mock-view-result"));
+            Submit(_root.Q<Button>("mock-view-details"));
+            Submit(_root.Q<Button>("mock-explore-ar"));
+            AssertFlowScreen("screen-ar-explore");
+
+            Assert.That(noteLabel.text, Is.EqualTo(solidNote));
+            Submit(_root.Q<Button>("mock-tab-whole"));
+            Assert.That(noteLabel.text, Is.EqualTo(areaNote));
+            Submit(_root.Q<Button>("mock-tab-top"));
+            Assert.That(noteLabel.text, Is.EqualTo(solidNote));
+        }
+
         private void AssertOverlayMarkers(
             VisualElement activeOverlay,
             VisualElement inactiveOverlay,
             HotspotInfo[] expectedHotspots,
-            string[] expectedTags,
             string[] expectedClasses,
             Transform space,
             Camera camera)
         {
             Assert.That(activeOverlay.ClassListContains("hidden"), Is.False);
             Assert.That(inactiveOverlay.ClassListContains("hidden"), Is.True);
+            Assert.That(_root.Q("hotspot-popover").ClassListContains("hidden"), Is.True);
 
             var markers = activeOverlay.Query<VisualElement>(className: "hotspot-marker").ToList();
             Assert.That(markers.Count, Is.EqualTo(expectedHotspots.Length));
@@ -3096,13 +3462,13 @@ namespace Grapher.UI.Tests
 
                 var ring = marker.Q<VisualElement>(className: "hotspot-marker-ring");
                 var dot = marker.Q<VisualElement>(className: "hotspot-marker-dot");
-                var tag = marker.Q<VisualElement>(className: "hotspot-marker-tag");
-                var label = marker.Q<Label>(className: "hotspot-marker-label");
+                Assert.That(ring, Is.Not.Null);
+                Assert.That(dot, Is.Not.Null);
                 Assert.That(ring.pickingMode, Is.EqualTo(PickingMode.Ignore));
                 Assert.That(dot.pickingMode, Is.EqualTo(PickingMode.Ignore));
-                Assert.That(tag.pickingMode, Is.EqualTo(PickingMode.Ignore));
-                Assert.That(label.pickingMode, Is.EqualTo(PickingMode.Ignore));
-                Assert.That(label.text, Is.EqualTo(expectedTags[i]));
+                Assert.That(marker.Q<VisualElement>(className: "hotspot-marker-tag"), Is.Null);
+                Assert.That(marker.Q<Label>(className: "hotspot-marker-label"), Is.Null);
+                Assert.That(marker.Query<Label>().ToList().Count, Is.Zero);
 
                 var expectedPanelPos = RuntimePanelUtils.CameraTransformWorldToPanel(
                     _root.panel,

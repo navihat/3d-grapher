@@ -27,6 +27,24 @@ namespace Grapher.Tracking
         [SerializeField] private bool _ignoreOffscreenExtendedTargets = true;
         [Tooltip("Biên mở rộng quanh khung hình chuẩn [0..1] cho marker đang giữ bám (ExtendedTracked)")]
         [SerializeField, Range(0f, 0.3f)] private float _viewportPadding = 0.12f;
+        [Tooltip("Chỉ bật ObserverBehaviour của đúng phiếu đang chọn khi ở chế độ bài học để tránh marker khác chiếm slot 1/1 của Vuforia")]
+        [SerializeField] private bool _isolateRequestedWorksheetObserver = true;
+
+#if UNITY_EDITOR
+        public bool ForceObserverIsolationForEditorTest { get; set; }
+#endif
+
+        private bool ShouldIsolateWorksheetObservers
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return _isolateRequestedWorksheetObserver && (Application.isPlaying || ForceObserverIsolationForEditorTest);
+#else
+                return _isolateRequestedWorksheetObserver && Application.isPlaying;
+#endif
+            }
+        }
 
         private TargetOrigin _activeTarget;
         private TargetOrigin _lockedTarget;
@@ -89,6 +107,11 @@ namespace Grapher.Tracking
             RefreshActiveTarget();
         }
 
+        private void OnDisable()
+        {
+            SyncWorksheetObserverIsolation(null);
+        }
+
         private void Update()
         {
             RefreshActiveTarget(Time.unscaledTime, applyDwell: true);
@@ -108,6 +131,7 @@ namespace Grapher.Tracking
                 _lockedTarget = null;
                 _pendingTarget = null;
             }
+            SyncWorksheetObserverIsolation(RequestedId);
             RefreshActiveTarget();
         }
 
@@ -121,8 +145,57 @@ namespace Grapher.Tracking
             _configurationIssue = null;
             _snapshot = default;
             _pendingTarget = null;
+            SyncWorksheetObserverIsolation(null);
             RefreshActiveTarget();
             LogRoute("rời bài");
+        }
+
+        private void SyncWorksheetObserverIsolation(string requestedId)
+        {
+            if (!ShouldIsolateWorksheetObservers)
+            {
+                return;
+            }
+
+            var candidates = GetCandidateTargets();
+            if (candidates == null || candidates.Count == 0)
+            {
+                return;
+            }
+
+            if (requestedId == null)
+            {
+                for (var i = 0; i < candidates.Count; i++)
+                {
+                    if (candidates[i] != null)
+                    {
+                        candidates[i].SetObserverSuppressedByRouter(false);
+                    }
+                }
+
+                return;
+            }
+
+            // Two passes: disable non-requested observers first so Vuforia releases its slot before enabling the requested one.
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (candidate != null
+                    && !string.Equals(candidate.TargetId, requestedId, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidate.SetObserverSuppressedByRouter(true);
+                }
+            }
+
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (candidate != null
+                    && string.Equals(candidate.TargetId, requestedId, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidate.SetObserverSuppressedByRouter(false);
+                }
+            }
         }
 
         public WorksheetSnapshot GetWorksheetSnapshot()
@@ -203,6 +276,7 @@ namespace Grapher.Tracking
             TargetOrigin next;
             if (RequestedId != null)
             {
+                SyncWorksheetObserverIsolation(RequestedId);
                 next = ResolveWorksheet(GetCandidateTargets(), ResolveCamera());
                 applyDwell = false;
             }

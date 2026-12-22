@@ -265,6 +265,8 @@ namespace Grapher.UI
         private const float ArTapMovementThreshold = 10f;
         private const float HotspotHitRadius = 64f;
         private const float DragReturnDurationSeconds = 0.32f;
+        public const float DefaultDirectConfirmDelaySeconds = 0.1f;
+        private const float DirectConfirmDelayEpsilon = 1e-5f;
 
         [Header("UI Toolkit")]
         [SerializeField] private UIDocument _uiDocument;
@@ -281,16 +283,18 @@ namespace Grapher.UI
         [SerializeField] private float _defaultB = 6.283185f;
         [SerializeField, Range(MinDiskCount, MaxDiskCount)] private int _defaultDiskCount = DefaultDiskCount;
         [SerializeField] private bool _autoAdvanceWhenTracked = true;
+        [Tooltip("Thời gian giữ liên tục trạng thái nhận diện trực tiếp (giây) trước khi xác nhận marker để chống nhận nhầm")]
+        [SerializeField, Range(0f, 1.5f)] private float _directConfirmDelaySeconds = DefaultDirectConfirmDelaySeconds;
+
+        public float DirectConfirmDelaySeconds => Mathf.Max(0f, _directConfirmDelaySeconds);
 
         private enum ScanStatusKind
         {
             None,
             IdlePrompt,
             IdleReady,
-            IdleWrongTarget,
             IdleExtendedOnly,
             ScanningSearching,
-            ScanningWrongTarget,
             ScanningExtendedOnly,
             ScanCompleted,
             TrackingLost
@@ -305,7 +309,6 @@ namespace Grapher.UI
                 bool isDirectTracked,
                 bool isExtendedTracked,
                 Transform originTransform,
-                string otherDirectTargetId,
                 bool canStartOrCompleteFreshScan,
                 bool isMaintained)
             {
@@ -315,7 +318,6 @@ namespace Grapher.UI
                 IsDirectTracked = isDirectTracked;
                 IsExtendedTracked = isExtendedTracked;
                 OriginTransform = originTransform;
-                OtherDirectTargetId = otherDirectTargetId;
                 CanStartOrCompleteFreshScan = canStartOrCompleteFreshScan;
                 IsMaintained = isMaintained;
             }
@@ -326,7 +328,6 @@ namespace Grapher.UI
             public bool IsDirectTracked { get; }
             public bool IsExtendedTracked { get; }
             public Transform OriginTransform { get; }
-            public string OtherDirectTargetId { get; }
             public bool CanStartOrCompleteFreshScan { get; }
             public bool IsMaintained { get; }
         }
@@ -347,7 +348,11 @@ namespace Grapher.UI
         private bool _loggedMissingWorksheetTracking;
         private ScanStatusKind _lastScanStatusKind;
         private string _lastScanStatusTargetId;
-        private string _lastScanStatusOtherTargetId;
+        private string _pendingDirectWorksheetId;
+        private float _pendingDirectSinceTime = -1f;
+        private bool _isDirectConfirmed;
+        private float? _trackingClockOverride;
+        private bool? _trackingConfirmDelayOverride;
         private string _lastFlowScanStatusText;
         private string _lastFeedbackText;
         private bool _lastFeedbackIsWarning;
@@ -401,9 +406,9 @@ namespace Grapher.UI
         private Action[] _flowBackCallbacks;
         private Button[][] _predictionNavButtons;
         private Action[][] _predictionNavCallbacks;
-        private VisualElement _ws01SinCanvas;
-        private VisualElement _ws02ParabolaCanvas;
-        private VisualElement _ws03TwoCurvesCanvas;
+        private readonly List<VisualElement> _ws01SinCanvases = new List<VisualElement>();
+        private readonly List<VisualElement> _ws02ParabolaCanvases = new List<VisualElement>();
+        private readonly List<VisualElement> _ws03TwoCurvesCanvases = new List<VisualElement>();
         private Button _lesson1Button;
         private Button _lesson2Button;
         private Button _lesson3Button;
@@ -429,6 +434,7 @@ namespace Grapher.UI
         private VisualElement _exploreDiskControls;
         private SliderInt _exploreDiskSlider;
         private Label _exploreDiskLabel;
+        private Label _exploreModeNoteLabel;
         private int _activeExploreTabIndex = 1;
         private Button[][] _answerOptionButtons;
         private Action[][] _answerOptionCallbacks;
@@ -479,12 +485,8 @@ namespace Grapher.UI
             public VisualElement Root;
             public VisualElement Ring;
             public VisualElement Dot;
-            public VisualElement Tag;
-            public Label Label;
             public bool HasCachedData;
             public HotspotKind CachedKind;
-            public string CachedExpression;
-            public float CachedValue;
             public bool CachedSelected;
         }
         private EventCallback<PointerDownEvent> _arPointerDownCallback;
@@ -591,6 +593,15 @@ namespace Grapher.UI
             SyncHotspotMarkers();
         }
 
+        private void LateUpdate()
+        {
+            if (!_isGraphVisible)
+            {
+                HideGraphLayers();
+                HideAllHotspotMarkers();
+            }
+        }
+
         /// <summary>
         /// Đọc ảnh chụp trạng thái tracking từ IWorksheetTracking.
         /// Không fallback về ITargetOrigin.IsTracked vì IsTracked gộp cả ExtendedTracked.
@@ -606,15 +617,24 @@ namespace Grapher.UI
             var isRequestMatch = string.Equals(ws.RequestedId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
             var isResolvedMatch = !string.IsNullOrEmpty(ws.ResolvedId)
                 && string.Equals(ws.ResolvedId, _selectedWorksheetId, StringComparison.OrdinalIgnoreCase);
+            var now = _trackingClockOverride ?? Time.unscaledTime;
+            var applyConfirmDelay = _trackingConfirmDelayOverride ?? Application.isPlaying;
             var hasActiveOrigin = ws.Origin != null && ws.Origin.gameObject.activeInHierarchy;
-            var isDirect = isRequestMatch && isResolvedMatch && ws.State == WorksheetTrackingState.Direct;
+            var rawDirect = isRequestMatch && isResolvedMatch && ws.State == WorksheetTrackingState.Direct;
+            var isDirect = EvaluateDirectConfirmation(
+                rawDirect,
+                _selectedWorksheetId,
+                now,
+                applyConfirmDelay,
+                ref _pendingDirectWorksheetId,
+                ref _pendingDirectSinceTime,
+                ref _isDirectConfirmed);
             var isExtended = isRequestMatch && isResolvedMatch && ws.State == WorksheetTrackingState.Extended;
-            var canCompleteFreshScan = isRequestMatch && ws.CanScan;
+            var canCompleteFreshScan = isRequestMatch && ws.CanScan && isDirect;
             var isMaintained = isRequestMatch
                 && isResolvedMatch
                 && hasActiveOrigin
-                && (ws.State == WorksheetTrackingState.Direct
-                    || (ws.State == WorksheetTrackingState.Extended && ws.InViewport != false));
+                && isDirect;
 
             return new TrackingSnapshot(
                 hasOrigin: true,
@@ -623,9 +643,68 @@ namespace Grapher.UI
                 isDirectTracked: isDirect,
                 isExtendedTracked: isExtended,
                 originTransform: ws.Origin,
-                otherDirectTargetId: ws.OtherDirectId,
                 canStartOrCompleteFreshScan: canCompleteFreshScan,
                 isMaintained: isMaintained);
+        }
+
+        private void ResetDirectConfirmationState()
+        {
+            _pendingDirectWorksheetId = null;
+            _pendingDirectSinceTime = -1f;
+            _isDirectConfirmed = false;
+        }
+
+        private bool EvaluateDirectConfirmation(
+            bool rawDirect,
+            string targetId,
+            float now,
+            bool applyDelay,
+            ref string pendingId,
+            ref float pendingSinceTime,
+            ref bool isConfirmed)
+        {
+            if (!rawDirect || string.IsNullOrEmpty(targetId))
+            {
+                pendingId = null;
+                pendingSinceTime = -1f;
+                isConfirmed = false;
+                return false;
+            }
+
+            if (!applyDelay || DirectConfirmDelaySeconds <= 0f)
+            {
+                pendingId = targetId;
+                pendingSinceTime = -1f;
+                isConfirmed = true;
+                return true;
+            }
+
+            if (!string.Equals(pendingId, targetId, StringComparison.OrdinalIgnoreCase))
+            {
+                pendingId = targetId;
+                pendingSinceTime = now;
+                isConfirmed = false;
+                return false;
+            }
+
+            if (isConfirmed)
+            {
+                return true;
+            }
+
+            if (pendingSinceTime < 0f)
+            {
+                pendingSinceTime = now;
+                return false;
+            }
+
+            if (now - pendingSinceTime + DirectConfirmDelayEpsilon < DirectConfirmDelaySeconds)
+            {
+                return false;
+            }
+
+            isConfirmed = true;
+            return true;
         }
 
         private bool HasTrackingProvider => _worksheetTracking != null;
@@ -641,6 +720,31 @@ namespace Grapher.UI
         /// Đồng bộ trạng thái tracking từ IWorksheetTracking (gọi tự động mỗi frame và có thể gọi trong EditMode test).
         /// </summary>
         public void SyncTrackingState()
+        {
+            SyncTrackingStateInternal();
+        }
+
+        /// <summary>
+        /// Đồng bộ trạng thái tracking tại thời điểm unscaledTime với tùy chọn áp dụng độ trễ xác nhận Direct (dùng cho EditMode test).
+        /// </summary>
+        public void SyncTrackingState(float unscaledTime, bool applyConfirmDelay)
+        {
+            var previousClock = _trackingClockOverride;
+            var previousDelay = _trackingConfirmDelayOverride;
+            _trackingClockOverride = unscaledTime;
+            _trackingConfirmDelayOverride = applyConfirmDelay;
+            try
+            {
+                SyncTrackingStateInternal();
+            }
+            finally
+            {
+                _trackingClockOverride = previousClock;
+                _trackingConfirmDelayOverride = previousDelay;
+            }
+        }
+
+        private void SyncTrackingStateInternal()
         {
             if (!HasTrackingProvider)
             {
@@ -685,8 +789,13 @@ namespace Grapher.UI
                 {
                     _wasTracked = false;
                     ApplyCurrentGraphVisibility();
-                    SetScanStatusKey(ScanStatusKind.TrackingLost, _selectedWorksheetId, null);
+                    SetScanStatusKey(ScanStatusKind.TrackingLost, _selectedWorksheetId);
                     ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
+                }
+                else
+                {
+                    HideGraphLayers();
+                    HideAllHotspotMarkers();
                 }
 
                 return;
@@ -728,6 +837,7 @@ namespace Grapher.UI
             _lastAppliedDiskCount = -1;
             _lastDiskStackLessonId = null;
             ResetScanStatusCache();
+            ResetDirectConfirmationState();
             CacheRotatableGraphTransform();
             if (HasSelectedLesson && _currentFlowScreenIndex != 0)
             {
@@ -868,20 +978,32 @@ namespace Grapher.UI
                 }
             }
 
-            if (_ws01SinCanvas != null)
+            for (var i = 0; i < _ws01SinCanvases.Count; i++)
             {
-                _ws01SinCanvas.generateVisualContent -= HandleWs01SinCanvasGenerateVisualContent;
+                if (_ws01SinCanvases[i] != null)
+                {
+                    _ws01SinCanvases[i].generateVisualContent -= HandleWs01SinCanvasGenerateVisualContent;
+                }
             }
+            _ws01SinCanvases.Clear();
 
-            if (_ws02ParabolaCanvas != null)
+            for (var i = 0; i < _ws02ParabolaCanvases.Count; i++)
             {
-                _ws02ParabolaCanvas.generateVisualContent -= HandleWs02ParabolaCanvasGenerateVisualContent;
+                if (_ws02ParabolaCanvases[i] != null)
+                {
+                    _ws02ParabolaCanvases[i].generateVisualContent -= HandleWs02ParabolaCanvasGenerateVisualContent;
+                }
             }
+            _ws02ParabolaCanvases.Clear();
 
-            if (_ws03TwoCurvesCanvas != null)
+            for (var i = 0; i < _ws03TwoCurvesCanvases.Count; i++)
             {
-                _ws03TwoCurvesCanvas.generateVisualContent -= HandleWs03TwoCurvesCanvasGenerateVisualContent;
+                if (_ws03TwoCurvesCanvases[i] != null)
+                {
+                    _ws03TwoCurvesCanvases[i].generateVisualContent -= HandleWs03TwoCurvesCanvasGenerateVisualContent;
+                }
             }
+            _ws03TwoCurvesCanvases.Clear();
 
             if (_flowBackButtons != null && _flowBackCallbacks != null)
             {
@@ -950,6 +1072,7 @@ namespace Grapher.UI
             _exploreDiskControls = null;
             _exploreDiskSlider = null;
             _exploreDiskLabel = null;
+            _exploreModeNoteLabel = null;
             _detailStatusLabels = null;
             _detailReviewElements = null;
             _detailSelectedLabels = null;
@@ -982,6 +1105,7 @@ namespace Grapher.UI
             _activeOriginTransform = null;
             _worksheetTracking?.ClearWorksheetRequest();
             ResetScanStatusCache();
+            ResetDirectConfirmationState();
             _lastFlowScanStatusText = null;
             _lastFeedbackText = null;
             _lastFeedbackIsWarning = false;
@@ -1182,7 +1306,7 @@ namespace Grapher.UI
                 if (HasTrackingProvider && !ReadTrackingSnapshot().IsMaintained)
                 {
                     ApplyCurrentGraphVisibility();
-                    SetScanStatusKey(ScanStatusKind.TrackingLost, _selectedWorksheetId, null);
+                    SetScanStatusKey(ScanStatusKind.TrackingLost, _selectedWorksheetId);
                     ShowFeedback("Mất dấu phiếu bài tập, hãy đưa camera hướng về phiếu.");
                     return;
                 }
@@ -1460,26 +1584,24 @@ namespace Grapher.UI
                 }
             }
 
-            _ws01SinCanvas = _root.Q<VisualElement>("ws01-sin-canvas");
-            if (_ws01SinCanvas != null)
-            {
-                _ws01SinCanvas.generateVisualContent += HandleWs01SinCanvasGenerateVisualContent;
-                _ws01SinCanvas.MarkDirtyRepaint();
-            }
-
-            _ws02ParabolaCanvas = _root.Q<VisualElement>("ws02-parabola-canvas");
-            if (_ws02ParabolaCanvas != null)
-            {
-                _ws02ParabolaCanvas.generateVisualContent += HandleWs02ParabolaCanvasGenerateVisualContent;
-                _ws02ParabolaCanvas.MarkDirtyRepaint();
-            }
-
-            _ws03TwoCurvesCanvas = _root.Q<VisualElement>("ws03-two-curves-canvas");
-            if (_ws03TwoCurvesCanvas != null)
-            {
-                _ws03TwoCurvesCanvas.generateVisualContent += HandleWs03TwoCurvesCanvasGenerateVisualContent;
-                _ws03TwoCurvesCanvas.MarkDirtyRepaint();
-            }
+            RegisterPlotCanvases(
+                _ws01SinCanvases,
+                HandleWs01SinCanvasGenerateVisualContent,
+                "q1-ws01-sin-canvas",
+                "ws01-sin-canvas",
+                "q3-ws01-sin-canvas");
+            RegisterPlotCanvases(
+                _ws02ParabolaCanvases,
+                HandleWs02ParabolaCanvasGenerateVisualContent,
+                "q1-ws02-parabola-canvas",
+                "ws02-parabola-canvas",
+                "q3-ws02-parabola-canvas");
+            RegisterPlotCanvases(
+                _ws03TwoCurvesCanvases,
+                HandleWs03TwoCurvesCanvasGenerateVisualContent,
+                "q1-ws03-two-curves-canvas",
+                "ws03-two-curves-canvas",
+                "q3-ws03-two-curves-canvas");
 
             RegisterDragPointerCallbacks();
 
@@ -1528,6 +1650,8 @@ namespace Grapher.UI
             _exploreDiskControls = RequireFlowElement<VisualElement>("explore-disk-controls");
             _exploreDiskSlider = RequireFlowElement<SliderInt>("explore-disk-slider");
             _exploreDiskLabel = RequireFlowElement<Label>("explore-disk-label");
+            _exploreModeNoteLabel = _root.Q<Label>("explore-mode-note")
+                ?? _root.Q<VisualElement>("screen-ar-explore")?.Q<Label>(className: "hotspot-copy");
             _exploreDiskSlider.lowValue = MinDiskCount;
             _exploreDiskSlider.highValue = MaxDiskCount;
             _exploreDiskSlider.SetValueWithoutNotify(DiskCount);
@@ -1617,6 +1741,7 @@ namespace Grapher.UI
                 _graphRenderer?.Clear();
                 if (screenIndex == 0)
                 {
+                    ResetDirectConfirmationState();
                     _directExploreAfterScan = false;
                     _isDirectExploreSession = false;
                     _worksheetTracking?.ClearWorksheetRequest();
@@ -1657,6 +1782,56 @@ namespace Grapher.UI
             {
                 SyncTrackingState();
             }
+            else if (screenIndex >= 1 && screenIndex <= QuestionCount && HasSelectedLesson)
+            {
+                MarkPlotCanvasesDirty(_selectedWorksheetId);
+            }
+        }
+
+        private void RegisterPlotCanvases(
+            List<VisualElement> list,
+            Action<MeshGenerationContext> handler,
+            params string[] names)
+        {
+            for (var i = 0; i < names.Length; i++)
+            {
+                var canvas = _root.Q<VisualElement>(names[i]);
+                if (canvas == null)
+                {
+                    continue;
+                }
+
+                canvas.generateVisualContent += handler;
+                list.Add(canvas);
+                canvas.MarkDirtyRepaint();
+            }
+        }
+
+        private void MarkPlotCanvasesDirty(string targetId)
+        {
+            List<VisualElement> list = null;
+            if (string.Equals(targetId, Ws01TargetId, StringComparison.Ordinal))
+            {
+                list = _ws01SinCanvases;
+            }
+            else if (string.Equals(targetId, Ws02TargetId, StringComparison.Ordinal))
+            {
+                list = _ws02ParabolaCanvases;
+            }
+            else if (string.Equals(targetId, Ws03TargetId, StringComparison.Ordinal))
+            {
+                list = _ws03TwoCurvesCanvases;
+            }
+
+            if (list == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                list[i]?.MarkDirtyRepaint();
+            }
         }
 
         private void HandleLesson1Selected() => SelectLesson(0);
@@ -1682,6 +1857,7 @@ namespace Grapher.UI
             _activeOriginTransform = null;
             _activeExploreTabIndex = 1;
             _worksheetTracking?.RequestWorksheet(_selectedWorksheetId);
+            ResetDirectConfirmationState();
             ResetScanStatusCache();
             ResetFlowAxisSelection();
             ApplyLessonContentToUI(lesson);
@@ -1726,12 +1902,14 @@ namespace Grapher.UI
                 return;
             }
 
-            if (_currentFlowScreenIndex >= 1 && _currentFlowScreenIndex <= QuestionCount)
+            if (_currentFlowScreenIndex >= 1
+                && _currentFlowScreenIndex <= QuestionCount
+                && targetScreenIndex > _currentFlowScreenIndex)
             {
                 var currentQuestionIndex = _currentFlowScreenIndex - 1;
                 if (_selectedAnswerIndexes[currentQuestionIndex] < 0)
                 {
-                    ShowFeedback("Vui lòng chọn đáp án cho câu hiện tại trước khi chuyển câu.");
+                    ShowFeedback("Vui lòng chọn đáp án cho câu hiện tại trước khi chuyển sang câu tiếp theo.");
                     return;
                 }
             }
@@ -2218,44 +2396,43 @@ namespace Grapher.UI
                 var equationLabel = predictScreen.Q<Label>(className: "graph-equation");
                 if (equationLabel != null) equationLabel.text = lesson.ObserveGraphTitle;
 
+                var isWs01 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
+                var isWs02 = string.Equals(lesson.TargetId, Ws02TargetId, StringComparison.Ordinal);
+                var isWs03 = string.Equals(lesson.TargetId, Ws03TargetId, StringComparison.Ordinal);
+                var plotPrefix = i == 0 ? "q1-" : i == 2 ? "q3-" : string.Empty;
+                var sinPlot = predictScreen.Q<VisualElement>(plotPrefix + "ws01-sin-plot");
+                var parabolaPlot = predictScreen.Q<VisualElement>(plotPrefix + "ws02-parabola-plot");
+                var twoCurvesPlot = predictScreen.Q<VisualElement>(plotPrefix + "ws03-two-curves-plot");
+                var legacyMiniGraph = predictScreen.Q<VisualElement>(className: "mini-graph");
+                SetClass(sinPlot, HiddenClass, !isWs01);
+                SetClass(parabolaPlot, HiddenClass, !isWs02);
+                SetClass(twoCurvesPlot, HiddenClass, !isWs03);
+                SetClass(legacyMiniGraph, HiddenClass, isWs01 || isWs02 || isWs03);
+
+                var graphCaption = predictScreen.Q<Label>(className: "graph-caption");
+                if (graphCaption != null)
+                {
+                    graphCaption.text = isWs01
+                        ? "Hai phần miền đối xứng qua điểm (π, 0)"
+                        : isWs02
+                            ? "Parabol y = 2x − x² trên đoạn [0, 2]"
+                            : "Miền giới hạn bởi y = √x và y = x² trên [0, 1]";
+                }
+
                 if (i == 1)
                 {
-                    var isWs01 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
-                    var isWs02 = string.Equals(lesson.TargetId, Ws02TargetId, StringComparison.Ordinal);
-                    var isWs03 = string.Equals(lesson.TargetId, Ws03TargetId, StringComparison.Ordinal);
-                    var sinPlot = predictScreen.Q<VisualElement>("ws01-sin-plot");
-                    var parabolaPlot = predictScreen.Q<VisualElement>("ws02-parabola-plot");
-                    var twoCurvesPlot = predictScreen.Q<VisualElement>("ws03-two-curves-plot");
-                    var legacyMiniGraph = predictScreen.Q<VisualElement>(className: "mini-graph");
-                    SetClass(sinPlot, HiddenClass, !isWs01);
-                    SetClass(parabolaPlot, HiddenClass, !isWs02);
-                    SetClass(twoCurvesPlot, HiddenClass, !isWs03);
-                    SetClass(legacyMiniGraph, HiddenClass, isWs01 || isWs02 || isWs03);
                     SetClass(predictScreen.Q<VisualElement>("ws03-q2-integral-card"), HiddenClass, !isWs03);
-
-                    var graphCaption = predictScreen.Q<Label>(className: "graph-caption");
-                    if (graphCaption != null)
-                    {
-                        graphCaption.text = isWs01
-                            ? "Hai phần miền đối xứng qua điểm (π, 0)"
-                            : isWs02
-                                ? "Parabol y = 2x − x² trên đoạn [0, 2]"
-                                : "Miền giới hạn bởi y = √x và y = x² trên [0, 1]";
-                    }
-
-                    if (isWs01) _ws01SinCanvas?.MarkDirtyRepaint();
-                    else if (isWs02) _ws02ParabolaCanvas?.MarkDirtyRepaint();
-                    else if (isWs03) _ws03TwoCurvesCanvas?.MarkDirtyRepaint();
                 }
 
                 if (i == 2)
                 {
-                    var isWs01Q3 = string.Equals(lesson.TargetId, Ws01TargetId, StringComparison.Ordinal);
-                    SetClass(predictScreen.Q<VisualElement>("ws01-q3-integral-card"), HiddenClass, !isWs01Q3);
+                    SetClass(predictScreen.Q<VisualElement>("ws01-q3-integral-card"), HiddenClass, !isWs01);
                     var predictNote = predictScreen.Q<Label>(className: "note-copy");
                     if (predictNote != null) predictNote.text = $"Sau khi hoàn tất dự đoán, hãy quét đúng phiếu {lesson.TargetId}.";
                 }
             }
+
+            MarkPlotCanvasesDirty(lesson.TargetId);
 
             var scanScreen = _flowScreens[FlowScanScreenIndex];
             if (scanScreen != null)
@@ -2632,6 +2809,15 @@ namespace Grapher.UI
                 _exploreDiskLabel.text = $"Số đĩa: n = {DiskCount}";
             }
             _exploreDiskSlider?.SetValueWithoutNotify(DiskCount);
+            if (_exploreModeNoteLabel != null)
+            {
+                _exploreModeNoteLabel.text = _activeExploreTabIndex switch
+                {
+                    0 => "Quan sát miền phẳng giới hạn trên [a; b] để xác định cận tích phân và vị trí đồ thị so với trục Ox.",
+                    2 when supportsDisks => "Kéo thanh trượt tăng số đĩa n để thấy tổng thể tích các hình trụ mỏng tiến dần tới thể tích khối tròn xoay.",
+                    _ => "Mỗi lát cắt vuông góc Ox là hình tròn (hoặc vành khăn); thể tích bằng tích phân diện tích mặt cắt S(x)."
+                };
+            }
         }
 
         private void ApplyExploreModeToGraph()
@@ -2723,21 +2909,18 @@ namespace Grapher.UI
         {
             _lastScanStatusKind = ScanStatusKind.None;
             _lastScanStatusTargetId = null;
-            _lastScanStatusOtherTargetId = null;
         }
 
-        private bool SetScanStatusKey(ScanStatusKind kind, string targetId, string otherTargetId)
+        private bool SetScanStatusKey(ScanStatusKind kind, string targetId)
         {
             if (_lastScanStatusKind == kind
-                && string.Equals(_lastScanStatusTargetId, targetId, StringComparison.Ordinal)
-                && string.Equals(_lastScanStatusOtherTargetId, otherTargetId, StringComparison.Ordinal))
+                && string.Equals(_lastScanStatusTargetId, targetId, StringComparison.Ordinal))
             {
                 return false;
             }
 
             _lastScanStatusKind = kind;
             _lastScanStatusTargetId = targetId;
-            _lastScanStatusOtherTargetId = otherTargetId;
             return true;
         }
 
@@ -2749,28 +2932,18 @@ namespace Grapher.UI
             }
 
             var targetId = _selectedWorksheetId;
-            var otherId = snapshot.OtherDirectTargetId;
             if (IsScanning)
             {
-                if (!string.IsNullOrEmpty(otherId))
+                if (snapshot.IsTargetMatch && snapshot.IsExtendedTracked && !snapshot.IsDirectTracked)
                 {
-                    if (SetScanStatusKey(ScanStatusKind.ScanningWrongTarget, targetId, otherId))
-                    {
-                        var message = $"Đang thấy {otherId}. Hãy đưa phiếu {targetId} vào khung.";
-                        SetFlowScanStatus(message);
-                        ShowFeedback(message);
-                    }
-                }
-                else if (snapshot.IsTargetMatch && snapshot.IsExtendedTracked && !snapshot.IsDirectTracked)
-                {
-                    if (SetScanStatusKey(ScanStatusKind.ScanningExtendedOnly, targetId, null))
+                    if (SetScanStatusKey(ScanStatusKind.ScanningExtendedOnly, targetId))
                     {
                         var message = $"Phiếu {targetId} chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera.";
                         SetFlowScanStatus(message);
                         ShowFeedback(message);
                     }
                 }
-                else if (SetScanStatusKey(ScanStatusKind.ScanningSearching, targetId, null))
+                else if (SetScanStatusKey(ScanStatusKind.ScanningSearching, targetId))
                 {
                     SetFlowScanStatus($"Đang tìm marker {targetId}...");
                     ShowFeedback($"Chưa nhận diện {targetId}. Hãy đưa đúng phiếu vào vùng camera.");
@@ -2781,26 +2954,19 @@ namespace Grapher.UI
 
             if (snapshot.CanStartOrCompleteFreshScan)
             {
-                if (SetScanStatusKey(ScanStatusKind.IdleReady, targetId, null))
+                if (SetScanStatusKey(ScanStatusKind.IdleReady, targetId))
                 {
                     SetFlowScanStatus($"Đã thấy phiếu {targetId}. Nhấn Bắt đầu quét để tiếp tục.");
                 }
             }
-            else if (!string.IsNullOrEmpty(otherId))
-            {
-                if (SetScanStatusKey(ScanStatusKind.IdleWrongTarget, targetId, otherId))
-                {
-                    SetFlowScanStatus($"Đang thấy {otherId}. Hãy đưa phiếu {targetId} vào khung.");
-                }
-            }
             else if (snapshot.IsTargetMatch && snapshot.IsExtendedTracked && !snapshot.IsDirectTracked)
             {
-                if (SetScanStatusKey(ScanStatusKind.IdleExtendedOnly, targetId, null))
+                if (SetScanStatusKey(ScanStatusKind.IdleExtendedOnly, targetId))
                 {
                     SetFlowScanStatus($"Phiếu {targetId} chỉ đang giữ bám. Hãy đưa phiếu vào rõ khung camera.");
                 }
             }
-            else if (SetScanStatusKey(ScanStatusKind.IdlePrompt, targetId, null))
+            else if (SetScanStatusKey(ScanStatusKind.IdlePrompt, targetId))
             {
                 SetFlowScanStatus($"Đưa phiếu {targetId} vào vùng camera rồi nhấn Bắt đầu quét.");
             }
@@ -3021,7 +3187,7 @@ namespace Grapher.UI
             _hasScannedSelectedWorksheet = true;
             _wasTracked = true;
             ClearFeedback();
-            SetScanStatusKey(ScanStatusKind.ScanCompleted, _selectedWorksheetId, null);
+            SetScanStatusKey(ScanStatusKind.ScanCompleted, _selectedWorksheetId);
             SetFlowScanStatus($"Đã nhận diện marker {_selectedWorksheetId}.");
 
             if (_flowScreens != null && _currentFlowScreenIndex == FlowScanScreenIndex)
@@ -4058,18 +4224,13 @@ namespace Grapher.UI
                 marker.Root.style.top = localPosition.y;
 
                 var dataChanged = !marker.HasCachedData
-                    || marker.CachedKind != hotspot.Kind
-                    || !string.Equals(marker.CachedExpression, hotspot.Expression, StringComparison.Ordinal)
-                    || !marker.CachedValue.Equals(hotspot.Value);
+                    || marker.CachedKind != hotspot.Kind;
 
                 if (dataChanged)
                 {
                     ApplyHotspotKindClass(marker.Root, hotspot.Kind);
-                    marker.Label.text = FormatHotspotTag(hotspot);
                     marker.HasCachedData = true;
                     marker.CachedKind = hotspot.Kind;
-                    marker.CachedExpression = hotspot.Expression;
-                    marker.CachedValue = hotspot.Value;
                 }
 
                 var isSelected = i == _selectedHotspotIndex;
@@ -4123,24 +4284,14 @@ namespace Grapher.UI
             var dot = new VisualElement { pickingMode = PickingMode.Ignore };
             dot.AddToClassList("hotspot-marker-dot");
 
-            var tag = new VisualElement { pickingMode = PickingMode.Ignore };
-            tag.AddToClassList("hotspot-marker-tag");
-
-            var label = new Label { pickingMode = PickingMode.Ignore };
-            label.AddToClassList("hotspot-marker-label");
-
-            tag.Add(label);
             root.Add(ring);
             root.Add(dot);
-            root.Add(tag);
 
             return new HotspotMarkerView
             {
                 Root = root,
                 Ring = ring,
-                Dot = dot,
-                Tag = tag,
-                Label = label
+                Dot = dot
             };
         }
 
@@ -4170,26 +4321,6 @@ namespace Grapher.UI
                 case HotspotKind.InnerRadius:
                     markerRoot.AddToClassList("hotspot-marker--inner-radius");
                     break;
-            }
-        }
-
-        private static string FormatHotspotTag(HotspotInfo hotspot)
-        {
-            switch (hotspot.Kind)
-            {
-                case HotspotKind.Curve:
-                case HotspotKind.LowerCurve:
-                    return $"y = {FormatMathExpression(hotspot.Expression)}";
-                case HotspotKind.LowerBound:
-                    return $"a = {FormatMathNumber(hotspot.Value)}";
-                case HotspotKind.UpperBound:
-                    return $"b = {FormatMathNumber(hotspot.Value)}";
-                case HotspotKind.OuterRadius:
-                    return $"R = {FormatMathNumber(hotspot.Value)}";
-                case HotspotKind.InnerRadius:
-                    return $"r = {FormatMathNumber(hotspot.Value)}";
-                default:
-                    return string.Empty;
             }
         }
 
