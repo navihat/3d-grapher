@@ -27,7 +27,7 @@ namespace Grapher.Tracking.Calibration
             public readonly string TargetId;
             public readonly string VuforiaName;
             public readonly TrackingState State;
-            public readonly bool IsDetected;
+            public bool IsDetected => State == TrackingState.Tracked;
             public readonly bool IsSelected;
 
             public MarkerSignalInfo(
@@ -35,14 +35,12 @@ namespace Grapher.Tracking.Calibration
                 string targetId,
                 string vuforiaName,
                 TrackingState state,
-                bool isDetected,
                 bool isSelected)
             {
                 Target = target;
                 TargetId = targetId;
                 VuforiaName = vuforiaName;
                 State = state;
-                IsDetected = isDetected;
                 IsSelected = isSelected;
             }
         }

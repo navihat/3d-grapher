@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using Vuforia;
+using Grapher.Core;
 
 namespace Grapher.Tracking.Tests
 {
@@ -187,6 +189,205 @@ namespace Grapher.Tracking.Tests
             router.SetLockedTarget(null);
             router.RefreshActiveTarget(2.01f, applyDwell: false);
             Assert.AreEqual(ws01, router.ActiveTarget);
+        }
+
+        [Test]
+        public void Worksheet_RequestOverridesCenterAndLock_ThenReturnsToAuto()
+        {
+            var edge = CreateTargetOrigin("WS-01", true);
+            var center = CreateTargetOrigin("WS-02", true);
+            edge.transform.position = new Vector3(0.24f, 0f, 0f);
+            edge.SetTrackingStateForEditorTest(TrackingState.Tracked, 0f);
+            center.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            var router = CreateWorksheetRouter(center, edge);
+            router.SetLockedTarget(center);
+            IWorksheetTracking tracking = router;
+            var switches = 0;
+            router.ActiveTargetChanged += (_, _) => switches++;
+
+            tracking.RequestWorksheet("ws-01");
+            router.SetLockedTarget(center);
+            router.RefreshActiveTarget(0.01f, true);
+            tracking.RequestWorksheet("ws-01");
+            var snapshot = tracking.GetWorksheetSnapshot();
+            Assert.IsTrue(snapshot.CanScan);
+            Assert.AreEqual("ws-01", snapshot.RequestedId);
+            Assert.AreEqual("WS-01", snapshot.ResolvedId);
+            Assert.AreEqual("WS-02", snapshot.OtherDirectId);
+            Assert.AreEqual(0f, snapshot.LastDirectTime);
+            Assert.AreSame(edge.GraphRoot, snapshot.Origin);
+            Assert.AreSame(edge, router.ActiveTarget);
+            Assert.IsNull(router.LockedTarget);
+            Assert.AreEqual(1, switches);
+
+            tracking.ClearWorksheetRequest();
+            Assert.AreSame(center, router.ActiveTarget);
+            Assert.IsNull(router.LockedTarget);
+            Assert.IsFalse(tracking.GetWorksheetSnapshot().CanScan);
+            Assert.AreEqual(2, switches);
+        }
+
+        [Test]
+        public void Worksheet_LostExtendedAndDirect_UpdateImmediatelyWithoutChangingRoot()
+        {
+            var wanted = CreateTargetOrigin("WS-01", true);
+            var other = CreateTargetOrigin("WS-02", true);
+            wanted.SetTrackingStateForEditorTest(TrackingState.TrackingLost);
+            other.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            var router = CreateWorksheetRouter(other, wanted);
+            router.RequestWorksheet("WS-01");
+            var switches = 0;
+            router.ActiveTargetChanged += (_, _) => switches++;
+            var missing = router.GetWorksheetSnapshot();
+            Assert.AreEqual(WorksheetTrackingState.Lost, missing.State);
+            Assert.AreEqual("WS-02", missing.OtherDirectId);
+            Assert.IsFalse(missing.CanScan);
+            Assert.IsNull(missing.LastDirectTime);
+            Assert.IsNull(missing.InViewport);
+
+            wanted.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            var extended = router.GetWorksheetSnapshot();
+            Assert.IsTrue(router.IsTracked, "ITargetOrigin giữ hành vi cũ cho Extended trong khung.");
+            Assert.AreEqual(WorksheetTrackingState.Extended, extended.State);
+            Assert.AreEqual("WS-02", extended.OtherDirectId);
+            Assert.AreSame(wanted.GraphRoot, extended.Origin);
+            Assert.IsFalse(extended.CanScan);
+            wanted.SetTrackingStateForEditorTest(TrackingState.Tracked, 2f);
+            Assert.IsTrue(router.GetWorksheetSnapshot().CanScan);
+            Assert.IsFalse(extended.CanScan, "Bản đọc trước không được thay đổi theo lần đọc sau.");
+            Assert.AreEqual(0, switches);
+        }
+
+        [Test]
+        public void Worksheet_AllExtendedNeverConfirmANewScan_EvenAfterSwitchingLessons()
+        {
+            var first = CreateTargetOrigin("WS-01", true);
+            var second = CreateTargetOrigin("WS-02", true);
+            var third = CreateTargetOrigin("WS-03", true);
+            var router = CreateWorksheetRouter(first, second, third);
+            foreach (var target in new[] { first, second, third })
+            {
+                target.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            }
+            foreach (var target in new[] { first, third, first })
+            {
+                router.RequestWorksheet(target.TargetId);
+                var snapshot = router.GetWorksheetSnapshot();
+                Assert.IsFalse(snapshot.CanScan);
+                Assert.IsNull(snapshot.OtherDirectId);
+                Assert.AreSame(target.GraphRoot, snapshot.Origin);
+                Assert.IsNull(snapshot.LastDirectTime);
+            }
+            third.SetTrackingStateForEditorTest(TrackingState.Tracked, 7f);
+            Assert.IsFalse(router.GetWorksheetSnapshot().CanScan);
+            router.RequestWorksheet(third.TargetId);
+            Assert.IsTrue(router.GetWorksheetSnapshot().CanScan);
+            router.RequestWorksheet(first.TargetId);
+            Assert.IsFalse(router.GetWorksheetSnapshot().CanScan);
+        }
+
+        [Test]
+        public void Worksheet_OtherMarkerMustBeDirectAndInFrame_ViewportHasNoPadding()
+        {
+            var first = CreateTargetOrigin("WS-01", true);
+            var second = CreateTargetOrigin("WS-02", true);
+            var third = CreateTargetOrigin("WS-03", true);
+            first.transform.position = new Vector3(0.32f, 0f, 0f);
+            second.transform.position = new Vector3(0.2f, 0f, 0f);
+            first.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            second.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            third.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            var router = CreateWorksheetRouter(first, second, third);
+            router.RequestWorksheet("WS-01");
+            Assert.IsTrue(router.IsTracked, "Gốc trong biên mở rộng 0,12.");
+            Assert.AreEqual(false, router.GetWorksheetSnapshot().InViewport);
+            Assert.AreEqual("WS-03", router.GetWorksheetSnapshot().OtherDirectId);
+            third.transform.position = new Vector3(0f, 1f, 0f);
+            Assert.AreEqual("WS-02", router.GetWorksheetSnapshot().OtherDirectId);
+            second.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            Assert.IsNull(router.GetWorksheetSnapshot().OtherDirectId);
+        }
+
+        [TestCase("missing", "Không tìm thấy phiếu đang bật")]
+        [TestCase("duplicate", "Trùng mã phiếu")]
+        [TestCase("root", "Thiếu GraphRoot")]
+        [TestCase("foreignRoot", "GraphRoot không thuộc phiếu")]
+        [TestCase("inactiveRoot", "GraphRoot đang tắt")]
+        [TestCase("disabled", "Observer chưa sẵn sàng")]
+        public void Worksheet_ConfigErrorDoesNotUseAnotherRoot_LogsOnlyOnce(string scenario, string warning)
+        {
+            var first = CreateTargetOrigin(scenario == "missing" ? "WS-03" : "WS-01", scenario != "root");
+            var other = CreateTargetOrigin(scenario == "duplicate" ? "ws-01" : "WS-02", true);
+            first.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            other.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            if (scenario == "disabled")
+            {
+                first.GetComponent<ImageTargetBehaviour>().enabled = false;
+            }
+            if (scenario == "foreignRoot")
+            {
+                first.GraphRoot.SetParent(other.transform);
+            }
+            if (scenario == "inactiveRoot")
+            {
+                first.GraphRoot.gameObject.SetActive(false);
+            }
+            var router = CreateWorksheetRouter(first, other);
+            var warnings = new List<string>();
+            void CollectWarning(string message, string stack, LogType type)
+            {
+                if (type == LogType.Warning)
+                {
+                    warnings.Add(message);
+                }
+            }
+            Application.logMessageReceived += CollectWarning;
+            try
+            {
+                router.RequestWorksheet("WS-01");
+                router.RefreshActiveTarget();
+                var snapshot = router.GetWorksheetSnapshot();
+                Assert.IsFalse(snapshot.CanScan);
+                Assert.IsNull(snapshot.Origin);
+                Assert.IsNull(snapshot.ResolvedId);
+                Assert.IsNull(router.ActiveTarget);
+                Assert.IsFalse(router.IsTracked);
+                CollectionAssert.AreEqual(new[] { $"[Tracking] {warning} (WS-01)." }, warnings);
+            }
+            finally
+            {
+                Application.logMessageReceived -= CollectWarning;
+            }
+        }
+
+        [Test]
+        public void Worksheet_RegistryCanResolveLateAndLoseARoot_WithoutFallingBack()
+        {
+            var first = CreateTargetOrigin(NewTestTargetId("late"), true);
+            var other = CreateTargetOrigin(NewTestTargetId("other"), true);
+            first.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            other.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            var router = CreateWorksheetRouter();
+            try
+            {
+                other.SetActiveRegistryForEditorTest(true);
+                router.RequestWorksheet(first.TargetId);
+                Assert.IsFalse(router.GetWorksheetSnapshot().CanScan);
+                first.SetActiveRegistryForEditorTest(true);
+                var before = router.GetWorksheetSnapshot();
+                Assert.IsTrue(before.CanScan);
+                Object.DestroyImmediate(first.GraphRoot.gameObject);
+                Assert.IsFalse(before.CanScan);
+                Assert.IsFalse(router.GetWorksheetSnapshot().CanScan);
+                Assert.IsNull(router.ActiveTarget);
+                first.EnsureGraphRootExists();
+                Assert.AreSame(first.GraphRoot, router.GetWorksheetSnapshot().Origin);
+            }
+            finally
+            {
+                first.SetActiveRegistryForEditorTest(false);
+                other.SetActiveRegistryForEditorTest(false);
+            }
         }
     }
 }

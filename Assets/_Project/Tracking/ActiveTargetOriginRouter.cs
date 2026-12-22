@@ -7,11 +7,10 @@ namespace Grapher.Tracking
 {
     /// <summary>
     /// Định tuyến ITargetOrigin duy nhất cho UI/Graphing/Exercises khi Scene có nhiều ImageTarget (WS-01..03).
-    /// Tự động ưu tiên target đang Tracked > ExtendedTracked trong khung hình camera, ưu tiên marker gần tâm màn hình
-    /// kèm ngưỡng chống nhảy (hysteresis + dwell) để tránh giữ nhầm hoặc nhảy qua lại giữa các phiếu.
+    /// Bài học chỉ dùng đúng ID yêu cầu. Chế độ tự do ưu tiên Tracked, gần tâm và chống nhảy giữa các phiếu.
     /// </summary>
     [DisallowMultipleComponent]
-    public class ActiveTargetOriginRouter : MonoBehaviour, ITargetOrigin
+    public class ActiveTargetOriginRouter : MonoBehaviour, ITargetOrigin, IWorksheetTracking
     {
         [Header("Danh sách TargetOrigin (để trống sẽ tự lấy TargetOrigin.ActiveTargets)")]
         [SerializeField] private List<TargetOrigin> _explicitTargets = new List<TargetOrigin>();
@@ -35,6 +34,10 @@ namespace Grapher.Tracking
         private float _pendingSinceTime;
         private Camera _cameraOverride;
         private Camera _cachedCamera;
+        private WorksheetSnapshot _snapshot;
+        private string _configurationIssue;
+
+        public string RequestedId { get; private set; }
 
         /// <summary>TargetOrigin đang được chọn làm gốc tọa độ chủ động.</summary>
         public TargetOrigin ActiveTarget => _activeTarget;
@@ -91,6 +94,55 @@ namespace Grapher.Tracking
             RefreshActiveTarget(Time.unscaledTime, applyDwell: true);
         }
 
+        public void RequestWorksheet(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                throw new ArgumentException("Cần mã phiếu để bắt đầu quét.", nameof(id));
+            }
+
+            if (!string.Equals(RequestedId, id, StringComparison.OrdinalIgnoreCase))
+            {
+                RequestedId = id;
+                _configurationIssue = null;
+                _lockedTarget = null;
+                _pendingTarget = null;
+            }
+            RefreshActiveTarget();
+        }
+
+        public void ClearWorksheetRequest()
+        {
+            if (RequestedId == null)
+            {
+                return;
+            }
+            RequestedId = null;
+            _configurationIssue = null;
+            _snapshot = default;
+            _pendingTarget = null;
+            RefreshActiveTarget();
+            LogRoute("rời bài");
+        }
+
+        public WorksheetSnapshot GetWorksheetSnapshot()
+        {
+            if (RequestedId == null || !isActiveAndEnabled)
+            {
+                return default;
+            }
+
+            // UI có thể đọc trước Update của router hoặc ngay khi nhấn quét.
+            RefreshActiveTarget();
+            return _snapshot;
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _pendingTarget = null;
+            LogRoute(paused ? "vào nền" : "trở lại");
+        }
+
         /// <summary>
         /// Gán danh sách TargetOrigin tường minh qua code (dùng trong khởi tạo runtime hoặc EditMode test).
         /// </summary>
@@ -116,9 +168,14 @@ namespace Grapher.Tracking
         /// </summary>
         public void SetLockedTarget(TargetOrigin target)
         {
+            if (RequestedId != null || _lockedTarget == target)
+            {
+                return;
+            }
             _lockedTarget = target;
             _pendingTarget = null;
             RefreshActiveTarget();
+            LogRoute("đổi khóa");
         }
 
         /// <summary>
@@ -144,7 +201,12 @@ namespace Grapher.Tracking
         public void RefreshActiveTarget(float unscaledTime, bool applyDwell)
         {
             TargetOrigin next;
-            if (_lockedTarget != null && IsUsable(_lockedTarget))
+            if (RequestedId != null)
+            {
+                next = ResolveWorksheet(GetCandidateTargets(), ResolveCamera());
+                applyDwell = false;
+            }
+            else if (_lockedTarget != null && IsUsable(_lockedTarget))
             {
                 next = _lockedTarget;
                 applyDwell = false;
@@ -192,7 +254,115 @@ namespace Grapher.Tracking
             _pendingTarget = null;
             var previous = _activeTarget;
             _activeTarget = next;
+            if (RequestedId == null)
+            {
+                LogRoute("đổi gốc");
+            }
             ActiveTargetChanged?.Invoke(previous, next);
+        }
+
+        private TargetOrigin ResolveWorksheet(IReadOnlyList<TargetOrigin> candidates, Camera camera)
+        {
+            TargetOrigin match = null;
+            var duplicate = false;
+            string otherId = null;
+            var bestDistance = float.MaxValue;
+            for (var i = 0; candidates != null && i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (!IsUsable(candidate))
+                {
+                    continue;
+                }
+                if (string.Equals(candidate.TargetId, RequestedId, StringComparison.OrdinalIgnoreCase))
+                {
+                    duplicate |= match != null && match != candidate;
+                    match = candidate;
+                    continue;
+                }
+
+                // Chỉ dùng phiếu khác để hướng dẫn người quét, không dùng làm gốc.
+                if (candidate.CurrentState != TrackingState.Tracked || string.IsNullOrEmpty(candidate.TargetId))
+                {
+                    continue;
+                }
+                var distance = 0f;
+                if (camera != null && (!TryGetViewportCenterDistance(candidate, camera, 0f,
+                    out var visible, out distance) || !visible))
+                {
+                    continue;
+                }
+                if (otherId == null || distance < bestDistance ||
+                    (distance == bestDistance && string.CompareOrdinal(candidate.TargetId, otherId) < 0))
+                {
+                    bestDistance = distance;
+                    otherId = candidate.TargetId;
+                }
+            }
+
+            var issue = duplicate ? "Trùng mã phiếu" : CheckWorksheetOrigin(match);
+            if (issue != null)
+            {
+                match = null;
+                if (issue != _configurationIssue)
+                {
+                    Debug.LogWarning($"[Tracking] {issue} ({RequestedId}).", this);
+                }
+            }
+            _configurationIssue = issue;
+
+            var state = match == null ? WorksheetTrackingState.Unknown : match.CurrentState switch
+            {
+                TrackingState.Tracked => WorksheetTrackingState.Direct,
+                TrackingState.ExtendedTracked => WorksheetTrackingState.Extended,
+                TrackingState.TrackingLost => WorksheetTrackingState.Lost,
+                _ => WorksheetTrackingState.Unknown
+            };
+            bool? inViewport = match != null && camera != null && state != WorksheetTrackingState.Unknown
+                && state != WorksheetTrackingState.Lost ? IsTargetInViewport(match, camera, 0f) : null;
+            var previous = _snapshot;
+            _snapshot = new WorksheetSnapshot(RequestedId, match?.TargetId, state,
+                match?.GraphRoot, inViewport, match?.LastDirectTime, otherId);
+            if (previous.RequestedId != RequestedId || previous.State != state ||
+                previous.OtherDirectId != otherId || previous.Origin != _snapshot.Origin)
+            {
+                LogRoute("bài học");
+            }
+            return match;
+        }
+
+        private static string CheckWorksheetOrigin(TargetOrigin target)
+        {
+            if (target == null)
+            {
+                return "Không tìm thấy phiếu đang bật";
+            }
+            if (!target.ObserverAvailable)
+            {
+                return "Observer chưa sẵn sàng";
+            }
+            var root = target.GraphRoot;
+            if (root == null)
+            {
+                return "Thiếu GraphRoot";
+            }
+            if (root == target.transform || !root.IsChildOf(target.transform))
+            {
+                return "GraphRoot không thuộc phiếu";
+            }
+            return root.gameObject.activeInHierarchy ? null : "GraphRoot đang tắt";
+        }
+
+        private void LogRoute(string reason)
+        {
+            var target = RequestedId == null ? _activeTarget : null;
+            var id = target != null ? target.TargetId : _snapshot.ResolvedId;
+            var origin = target != null ? target.GraphRoot : _snapshot.Origin;
+            var state = target != null ? target.CurrentState.ToString() : _snapshot.State.ToString();
+            var lockedId = _lockedTarget != null ? _lockedTarget.TargetId : "-";
+            Debug.Log($"[Tracking] t={Time.unscaledTime:F3} {reason} request={RequestedId ?? "-"} " +
+                $"router={id ?? "-"} root={origin != null} lock={lockedId} " +
+                $"state={state} otherDirect={_snapshot.OtherDirectId ?? "-"}", this);
         }
 
         /// <summary>

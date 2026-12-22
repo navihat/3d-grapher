@@ -6,18 +6,16 @@ namespace Grapher.Tracking.Calibration
     {
         private void DrawMiniDistanceHud(float viewWidth)
         {
-            var detectedCount = BuildMarkerSignalSnapshot(TargetOrigin.ActiveTargets, _cachedTarget, _signalSnapshot);
-            var hasSignals = _signalSnapshot.Count > 0;
-            var hudWidth = Mathf.Min(270f, viewWidth - 20f);
+            var hudWidth = Mathf.Min(310f, viewWidth - 20f);
             var hasMeasurement = TryGetCurrentRulerMeasurement(out var m);
-            var hudHeight = 86f + (hasSignals ? 22f : 0f) + (hasMeasurement ? 22f : 0f);
+            var hudHeight = 158f + (hasMeasurement ? 22f : 0f);
             var hudRect = new Rect(10f, 78f, hudWidth, hudHeight);
             _lastMiniHudRect = hudRect;
 
             GUILayout.BeginArea(hudRect, _boxStyle);
             GUILayout.BeginHorizontal();
             var targetLabel = _cachedTarget != null ? _cachedTarget.TargetId : "Chưa có Target";
-            GUILayout.Label($"HUD · {targetLabel}", _headerStyle);
+            GUILayout.Label($"Hiệu chuẩn {targetLabel}", _headerStyle);
             if (GUILayout.Button("Mở", _buttonStyle, GUILayout.Width(38f), GUILayout.Height(22f)))
             {
                 SetOverlayVisible(true);
@@ -29,13 +27,8 @@ namespace Grapher.Tracking.Calibration
             }
             GUILayout.EndHorizontal();
 
-            if (hasSignals)
-            {
-                var prevSignalColor = GUI.color;
-                GUI.color = detectedCount > 0 ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.55f, 0.55f);
-                GUILayout.Label($"Tín hiệu ({detectedCount}/{_signalSnapshot.Count}): {FormatCompactSignalLine(_signalSnapshot)}", _labelStyle);
-                GUI.color = prevSignalColor;
-            }
+            DrawSignalSummary();
+            GUILayout.Label(FormatCompactSignalLine(_signalSnapshot), _labelStyle);
 
             var metrics = GetCurrentCameraPaperMetrics();
             if (metrics.IsValid)

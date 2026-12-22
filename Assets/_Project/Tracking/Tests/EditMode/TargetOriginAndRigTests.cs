@@ -1,5 +1,8 @@
+using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using Vuforia;
 using Grapher.Tracking.Calibration;
 
 namespace Grapher.Tracking.Tests
@@ -100,6 +103,96 @@ namespace Grapher.Tracking.Tests
             Assert.AreEqual("GraphRoot", root.name);
             Assert.AreEqual(origin.transform, root.parent);
             Assert.AreEqual(root, origin.OriginTransform);
+        }
+
+        [Test]
+        public void TargetOrigin_RepeatedDirectFramesUpdateTimeWithoutRepeatingEvents()
+        {
+            var target = CreateTargetOrigin("WS-01", true);
+            var transitions = new List<TrackingState>();
+            target.OnTrackingStatusChanged += change => transitions.Add(change.CurrentState);
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 0f);
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 10f);
+            target.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked, 10.1f);
+            target.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked, 15f);
+            Assert.AreEqual(10f, target.LastDirectTime);
+            CollectionAssert.AreEqual(new[] { TrackingState.Tracked, TrackingState.ExtendedTracked }, transitions);
+        }
+
+        [Test]
+        public void TargetOrigin_ResumeAndObserverReactivationRequireFreshObservation()
+        {
+            var target = CreateTargetOrigin("WS-01", true);
+            var observer = target.GetComponent<ImageTargetBehaviour>();
+            var pause = typeof(TargetOrigin).GetMethod("OnApplicationPause",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 3f);
+            var router = CreateWorksheetRouter(target);
+            router.RequestWorksheet("WS-01");
+            Assert.IsTrue(router.GetWorksheetSnapshot().CanScan);
+            pause.Invoke(target, new object[] { true });
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 4f);
+            pause.Invoke(target, new object[] { false });
+            Assert.IsFalse(router.GetWorksheetSnapshot().CanScan);
+            Assert.IsNull(target.LastDirectTime);
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 5f);
+            Assert.IsTrue(router.GetWorksheetSnapshot().CanScan);
+            observer.enabled = false;
+            Assert.IsFalse(target.IsTracked);
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 6f);
+            observer.enabled = true;
+            Assert.IsFalse(router.GetWorksheetSnapshot().CanScan);
+            target.SetTrackingStateForEditorTest(TrackingState.Tracked, 7f);
+            Assert.AreEqual(7f, router.GetWorksheetSnapshot().LastDirectTime);
+        }
+
+        [Test]
+        public void TargetOrigin_ObserverCallbacksAndWorldUpdates_RespectPauseAndDisable()
+        {
+            // EditMode không tự chạy vòng đời MonoBehaviour. Dùng observer thật, không khởi động camera.
+            var target = CreateTargetOrigin(NewTestTargetId("lifecycle"), true);
+            var observer = target.GetComponent<ImageTargetBehaviour>();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            void Invoke(string method, params object[] args) =>
+                typeof(TargetOrigin).GetMethod(method, flags).Invoke(target, args);
+            void SetStatus(Status status) =>
+                typeof(ObserverBehaviour).GetMethod("SetTargetStatus", flags)
+                    .Invoke(observer, new object[] { new TargetStatus(status, StatusInfo.NORMAL) });
+
+            Invoke("Awake");
+            for (var cycle = 0; cycle < 2; cycle++)
+            {
+                Invoke("OnEnable");
+                try
+                {
+                    CollectionAssert.Contains(TargetOrigin.ActiveTargets, target);
+                    Invoke("HandleEnginePause", false);
+                    SetStatus(Status.TRACKED);
+                    Assert.IsFalse(target.IsTracked);
+                    Invoke("HandleWorldUpdated");
+                    Assert.AreEqual(TrackingState.Tracked, target.CurrentState);
+                    Invoke("OnApplicationPause", true);
+                    Invoke("OnApplicationPause", false);
+                    Assert.IsFalse(target.IsTracked);
+                    Assert.IsNull(target.LastDirectTime);
+                    Invoke("HandleWorldUpdated");
+                    Assert.AreEqual(TrackingState.Tracked, target.CurrentState);
+                    SetStatus(Status.EXTENDED_TRACKED);
+                    Assert.AreEqual(TrackingState.ExtendedTracked, target.CurrentState);
+                    SetStatus(Status.LIMITED);
+                    Assert.AreEqual(TrackingState.TrackingLost, target.CurrentState);
+                    SetStatus(Status.NO_POSE);
+                    Assert.IsFalse(target.IsTracked);
+                }
+                finally
+                {
+                    Invoke("OnDisable");
+                }
+                CollectionAssert.DoesNotContain(TargetOrigin.ActiveTargets, target);
+                Assert.IsNull(target.LastDirectTime);
+                SetStatus(Status.TRACKED);
+                Assert.IsFalse(target.IsTracked);
+            }
         }
     }
 }

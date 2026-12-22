@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -206,7 +207,7 @@ namespace Grapher.Tracking.Tests
             var snapshot = new List<RuntimeCalibrationOverlay.MarkerSignalInfo>();
 
             var count0 = RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws01, snapshot);
-            Assert.AreEqual(0, count0);
+            Assert.AreEqual((0, 0), count0);
             Assert.AreEqual(3, snapshot.Count);
             Assert.IsTrue(snapshot[0].IsSelected);
             Assert.IsFalse(snapshot[1].IsSelected);
@@ -215,16 +216,55 @@ namespace Grapher.Tracking.Tests
             ws01.SetTrackingStateForEditorTest(TrackingState.Tracked);
             ws02.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
             var count2 = RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws02, snapshot);
-            Assert.AreEqual(2, count2);
+            Assert.AreEqual((1, 1), count2);
             Assert.IsTrue(snapshot[0].IsDetected);
-            Assert.IsTrue(snapshot[1].IsDetected);
+            Assert.IsFalse(snapshot[1].IsDetected);
             Assert.IsFalse(snapshot[2].IsDetected);
             Assert.AreEqual("●WS-01 · ◐WS-02 · ○WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
 
             ws03.SetTrackingStateForEditorTest(TrackingState.Tracked);
             var count3 = RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws03, snapshot);
-            Assert.AreEqual(3, count3);
+            Assert.AreEqual((2, 1), count3);
             Assert.AreEqual("●WS-01 · ◐WS-02 · ●WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
+
+            ws03.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            Assert.AreEqual((1, 2), RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws01, snapshot));
+            Assert.AreEqual("●WS-01 · ◐WS-02 · ◐WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
+            ws01.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            Assert.AreEqual((0, 3), RuntimeCalibrationOverlay.BuildMarkerSignalSnapshot(targets, ws01, snapshot));
+            Assert.AreEqual("◐WS-01 · ◐WS-02 · ◐WS-03", RuntimeCalibrationOverlay.FormatCompactSignalLine(snapshot));
+        }
+
+        [Test]
+        public void Overlay_InspectingAnotherMarkerPreservesLessonAndGate1ExtendedMeasurement()
+        {
+            var first = CreateTargetOrigin(NewTestTargetId("lesson"), true);
+            var other = CreateTargetOrigin(NewTestTargetId("calibration"), true);
+            first.SetTrackingStateForEditorTest(TrackingState.Tracked);
+            other.SetTrackingStateForEditorTest(TrackingState.ExtendedTracked);
+            var router = CreateWorksheetRouter(first, other);
+            router.RequestWorksheet(first.TargetId);
+            var overlay = router.gameObject.AddComponent<RuntimeCalibrationOverlay>();
+            try
+            {
+                first.SetActiveRegistryForEditorTest(true);
+                other.SetActiveRegistryForEditorTest(true);
+                overlay.SelectTarget(other, disableAutoFollow: true);
+                var record = typeof(RuntimeCalibrationOverlay).GetMethod("RecordCurrentTrackingSample",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                record.Invoke(overlay, new object[] { 40, "0°", "" });
+                var sample = overlay.Session.FindTrackingSample(40, "0°");
+                Assert.IsTrue(sample.markerMatch);
+                Assert.AreEqual("ExtendedTracked", sample.trackingState);
+                StringAssert.Contains("[Extended]", sample.trackedMarkers);
+                Assert.AreSame(first.GraphRoot, router.GetWorksheetSnapshot().Origin);
+                Assert.IsNull(router.LockedTarget);
+            }
+            finally
+            {
+                first.SetActiveRegistryForEditorTest(false);
+                other.SetActiveRegistryForEditorTest(false);
+            }
         }
     }
 }

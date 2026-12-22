@@ -26,9 +26,10 @@ namespace Grapher.Tracking.Calibration
         {
             var targets = TargetOrigin.ActiveTargets;
             var vuforiaName = _cachedTarget.GetVuforiaTargetName();
-            var labelText = string.IsNullOrEmpty(vuforiaName)
-                ? $"Target: {_cachedTarget.TargetId}"
-                : $"Target: {_cachedTarget.TargetId} ({vuforiaName})";
+            var labelText = string.IsNullOrEmpty(vuforiaName) ||
+                string.Equals(vuforiaName, _cachedTarget.TargetId, StringComparison.OrdinalIgnoreCase)
+                ? $"Hiệu chuẩn {_cachedTarget.TargetId}"
+                : $"Hiệu chuẩn {_cachedTarget.TargetId} ({vuforiaName})";
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(labelText, _labelStyle);
@@ -58,18 +59,7 @@ namespace Grapher.Tracking.Calibration
         private void DrawGate1Hud()
         {
             var prevColor = GUI.color;
-            var trackedSummary = BuildTrackedMarkersSummary(out var anyTracked, out var selectedIsActivelyTracked);
-
-            GUI.color = anyTracked
-                ? (selectedIsActivelyTracked ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.78f, 0.3f))
-                : new Color(1f, 0.45f, 0.45f);
-            GUILayout.Label("Đang track: " + (anyTracked ? trackedSummary : "Chưa nhận marker nào"), _labelStyle);
-
-            if (anyTracked && !selectedIsActivelyTracked)
-            {
-                GUI.color = new Color(1f, 0.6f, 0.25f);
-                GUILayout.Label($"Cảnh báo: Đang chọn {_cachedTarget.TargetId} nhưng camera đang track {trackedSummary}!", _labelStyle);
-            }
+            DrawSignalSummary();
 
             var state = _cachedTarget.CurrentState;
             switch (state)
@@ -128,13 +118,24 @@ namespace Grapher.Tracking.Calibration
             }
         }
 
+        private void DrawSignalSummary()
+        {
+            var router = ResolveRouter();
+            if (router != null)
+            {
+                var rootId = router.ActiveTarget != null ? router.TargetId : "—";
+                GUILayout.Label($"Bài {router.RequestedId ?? "—"} · Gốc {rootId} · Khóa {router.LockedTarget?.TargetId ?? "tắt"}", _labelStyle);
+            }
+            var counts = BuildMarkerSignalSnapshot(TargetOrigin.ActiveTargets, _cachedTarget, _signalSnapshot);
+            var prevColor = GUI.color;
+            GUI.color = counts.Direct > 0 ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.78f, 0.3f);
+            GUILayout.Label($"Trực tiếp {counts.Direct}/{_signalSnapshot.Count} · Giữ bám {counts.Extended}/{_signalSnapshot.Count}", _labelStyle);
+            GUI.color = prevColor;
+        }
+
         private void DrawMarkerSignalBoard()
         {
-            var detectedCount = BuildMarkerSignalSnapshot(TargetOrigin.ActiveTargets, _cachedTarget, _signalSnapshot);
             var prevColor = GUI.color;
-            GUI.color = detectedCount > 0 ? new Color(0.45f, 1f, 0.55f) : new Color(1f, 0.55f, 0.55f);
-            GUILayout.Label($"Tín hiệu nhận diện: {detectedCount}/{_signalSnapshot.Count} marker", _labelStyle);
-
             for (var i = 0; i < _signalSnapshot.Count; i++)
             {
                 var sig = _signalSnapshot[i];
@@ -175,7 +176,11 @@ namespace Grapher.Tracking.Calibration
             GUI.color = prevColor;
 
             var router = ResolveRouter();
-            if (router != null && _cachedTarget != null)
+            if (router != null && router.RequestedId != null)
+            {
+                GUILayout.Label("Chỉ khóa tay được khi đã rời bài.", _labelStyle);
+            }
+            else if (router != null && _cachedTarget != null)
             {
                 var isLockedToAny = router.LockedTarget != null;
                 var lockBtnText = isLockedToAny
@@ -193,38 +198,42 @@ namespace Grapher.Tracking.Calibration
 
         /// <summary>
         /// Thu thập trạng thái tín hiệu nhận diện hiện tại của toàn bộ TargetOrigin đang bật.
-        /// Trả về số marker đang ở trạng thái Tracked hoặc ExtendedTracked.
+        /// Tách số marker nhìn thấy trực tiếp khỏi số chỉ còn giữ bám.
         /// </summary>
-        public static int BuildMarkerSignalSnapshot(
+        public static (int Direct, int Extended) BuildMarkerSignalSnapshot(
             IReadOnlyList<TargetOrigin> targets,
             TargetOrigin selectedTarget,
             List<MarkerSignalInfo> output)
         {
             if (output == null)
             {
-                return 0;
+                return default;
             }
 
             output.Clear();
             if (targets == null)
             {
-                return 0;
+                return default;
             }
 
-            var detected = 0;
+            var direct = 0;
+            var extended = 0;
             for (var i = 0; i < targets.Count; i++)
             {
                 var target = targets[i];
-                if (target == null)
+                if (target == null || !target.isActiveAndEnabled)
                 {
                     continue;
                 }
 
                 var state = target.CurrentState;
-                var isDetected = state == TrackingState.Tracked || state == TrackingState.ExtendedTracked;
-                if (isDetected)
+                if (state == TrackingState.Tracked)
                 {
-                    detected++;
+                    direct++;
+                }
+                else if (state == TrackingState.ExtendedTracked)
+                {
+                    extended++;
                 }
 
                 output.Add(new MarkerSignalInfo(
@@ -232,11 +241,10 @@ namespace Grapher.Tracking.Calibration
                     targetId: target.TargetId,
                     vuforiaName: target.GetVuforiaTargetName(),
                     state: state,
-                    isDetected: isDetected,
                     isSelected: target == selectedTarget));
             }
 
-            return detected;
+            return (direct, extended);
         }
 
         /// <summary>
@@ -385,6 +393,7 @@ namespace Grapher.Tracking.Calibration
             _statusMessage = null;
         }
 
+        // Gate 1 đo khả năng giữ vị trí, bao gồm cả Extended. Không dùng để xác nhận quét mới.
         private string BuildTrackedMarkersSummary(out bool anyTracked, out bool selectedIsActivelyTracked)
         {
             _markerSummaryBuilder.Length = 0;

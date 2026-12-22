@@ -141,5 +141,15 @@ namespace Grapher.Tracking.Tests
             cam.farClipPlane = 100f;
             return cam;
         }
+
+        protected ActiveTargetOriginRouter CreateWorksheetRouter(params TargetOrigin[] targets)
+        {
+            var go = new GameObject("WorksheetRouter");
+            _createdObjects.Add(go);
+            var router = go.AddComponent<ActiveTargetOriginRouter>();
+            router.SetCameraForTest(CreateTopDownTestCamera());
+            router.SetExplicitTargets(targets);
+            return router;
+        }
     }
 }
