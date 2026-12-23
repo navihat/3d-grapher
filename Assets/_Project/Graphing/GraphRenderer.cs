@@ -23,6 +23,8 @@ namespace Grapher.Graphing
         private const int MaxCurveSegments = 8;
         private const int MinDiskCount = 4;
         private const int MaxDiskCount = 32;
+        private const int AxisLabelFontSize = 64;
+        private static readonly string[] AxisLabelTexts = { "x", "y", "z" };
 
         [Header("Thành phần")]
         [SerializeField] private LineRenderer _curve;
@@ -61,6 +63,12 @@ namespace Grapher.Graphing
         [SerializeField] private float _tickHalfMeters = 0.002f;
         [SerializeField] private float _arrowLengthMeters = 0.006f;
         [SerializeField] private float _arrowHalfWidthMeters = 0.008f;
+
+        [Header("Nhãn trục x, y, z ở đầu mũi tên (luôn quay về camera)")]
+        [Tooltip("Chiều cao dòng chữ nhãn trục, mét")]
+        [SerializeField] private float _axisLabelHeightMeters = 0.01f;
+        [Tooltip("Khoảng cách từ đầu mũi tên đến mép nhãn, mét")]
+        [SerializeField] private float _axisLabelGapMeters = 0.003f;
 
         [Header("Bán kính R và r (hình tròn đặc, mờ)")]
         [SerializeField] private Color _outerRadiusColor = new Color(0.91f, 0.45f, 0.05f, 0.3f);
@@ -127,6 +135,8 @@ namespace Grapher.Graphing
         private Material _axisXYMaterial;
         private Material _axisZMaterial;
         private bool _axesVisible = true;
+        private readonly TextMesh[] _axisLabels = new TextMesh[3];
+        private bool _axisLabelsPlaced;
 
         public int DiskCount { get; private set; } = MinDiskCount;
         public float SliceX { get; private set; }
@@ -502,6 +512,7 @@ namespace Grapher.Graphing
                 line.SetPositions(polylines[i].Points);
                 line.enabled = _axesVisible;
             }
+            PlaceAxisLabels(axes, unit);
             return null;
         }
 
@@ -543,6 +554,7 @@ namespace Grapher.Graphing
                     {
                         line.enabled = visible;
                     }
+                    SetAxisLabelRenderersEnabled();
                     break;
             }
         }
@@ -583,6 +595,8 @@ namespace Grapher.Graphing
             {
                 line.positionCount = 0;
             }
+            _axisLabelsPlaced = false;
+            SetAxisLabelRenderersEnabled();
         }
 
         private void Rebuild()
@@ -740,6 +754,14 @@ namespace Grapher.Graphing
                 _axisXYMaterial = new Material(_curve.sharedMaterial) { name = "GraphAxisXY", color = _axisXYColor };
                 _axisZMaterial = new Material(_curve.sharedMaterial) { name = "GraphAxisZ", color = _axisZColor };
             }
+            if (_axisLabels[0] == null)
+            {
+                var colors = new[] { _axisXYColor, _axisXYColor, _axisZColor };
+                for (var i = 0; i < _axisLabels.Length; i++)
+                {
+                    _axisLabels[i] = CreateAxisLabel(AxisLabelTexts[i], colors[i]);
+                }
+            }
             while (_axisLines.Count < count)
             {
                 var line = CloneCurve("Axis " + _axisLines.Count);
@@ -747,6 +769,85 @@ namespace Grapher.Graphing
                 line.positionCount = 0;
                 line.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
                 _axisLines.Add(line);
+            }
+        }
+
+        private TextMesh CreateAxisLabel(string text, Color color)
+        {
+            var labelObject = new GameObject("Axis Label " + text);
+            labelObject.layer = _axesRoot.gameObject.layer;
+            labelObject.transform.SetParent(_axesRoot, false);
+            var meshRenderer = labelObject.AddComponent<MeshRenderer>();
+            var label = labelObject.AddComponent<TextMesh>();
+            // Font có sẵn trong Unity, không cần import TextMeshPro Essential Resources.
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.font = font;
+            label.text = text;
+            label.fontSize = AxisLabelFontSize;
+            label.fontStyle = FontStyle.BoldAndItalic;
+            label.anchor = TextAnchor.MiddleCenter;
+            label.alignment = TextAlignment.Center;
+            label.color = color;
+            meshRenderer.sharedMaterial = font.material;
+            meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            meshRenderer.receiveShadows = false;
+            meshRenderer.enabled = false;
+            return label;
+        }
+
+        // Nhãn đặt ngay sau đầu mũi tên: x theo Ox (trục X local), y theo Oy (trục Z local, trên giấy),
+        // z theo Oz (trục Y local, vuông góc giấy). Kích thước tính bằng mét như mũi tên và vạch chia.
+        private void PlaceAxisLabels(AxesSpec axes, float unit)
+        {
+            var height = _axisLabelHeightMeters * unit;
+            var offset = _axisLabelGapMeters * unit + height * 0.5f;
+            var positions = new[]
+            {
+                new Vector3(axes.XMax + offset, _curveLift, 0f),
+                new Vector3(0f, _curveLift, axes.YMax + offset),
+                new Vector3(0f, axes.ZMax + offset, 0f)
+            };
+            // TextMesh: chiều cao dòng = fontSize × characterSize / 10 (đơn vị local).
+            var characterSize = height * 10f / AxisLabelFontSize;
+            for (var i = 0; i < _axisLabels.Length; i++)
+            {
+                _axisLabels[i].transform.localPosition = positions[i];
+                _axisLabels[i].characterSize = characterSize;
+            }
+            _axisLabelsPlaced = true;
+            SetAxisLabelRenderersEnabled();
+        }
+
+        private void SetAxisLabelRenderersEnabled()
+        {
+            foreach (var label in _axisLabels)
+            {
+                if (label != null)
+                {
+                    label.GetComponent<MeshRenderer>().enabled = _axesVisible && _axisLabelsPlaced;
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            var viewer = Camera.main;
+            if (viewer != null)
+            {
+                FaceAxisLabels(viewer.transform);
+            }
+        }
+
+        // Billboard: nhãn cùng hướng với camera nên đọc được dù người dùng xoay hay zoom mô hình.
+        private void FaceAxisLabels(Transform viewer)
+        {
+            if (!_axesVisible || !_axisLabelsPlaced)
+            {
+                return;
+            }
+            foreach (var label in _axisLabels)
+            {
+                label.transform.rotation = viewer.rotation;
             }
         }
 

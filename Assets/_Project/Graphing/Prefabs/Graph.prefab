@@ -143,9 +143,21 @@ MonoBehaviour:
   _sampleCount: 200
   _solidSegments: 48
   _solidSweepDegrees: 180
+  _explorationSegments: 32
   _areaLift: 0.01
   _curveLift: 0.02
   _curveYMax: 10
+  _lowerCurveColor: {r: 0.91, g: 0.45, b: 0.05, a: 1}
+  _axisXYColor: {r: 0.04, g: 0.49, b: 0.29, a: 1}
+  _axisZColor: {r: 0.49, g: 0.23, b: 0.93, a: 1}
+  _axisWidthMeters: 0.0012
+  _tickHalfMeters: 0.002
+  _arrowLengthMeters: 0.006
+  _arrowHalfWidthMeters: 0.008
+  _axisLabelHeightMeters: 0.01
+  _axisLabelGapMeters: 0.003
+  _outerRadiusColor: {r: 0.11764706, g: 0.3882353, b: 0.8392157, a: 0.3019608}
+  _innerRadiusColor: {r: 0.9098039, g: 0.4509804, b: 0.050980393, a: 0.4509804}
   _initialExpression: x
   _initialA: 0
   _initialB: 2
