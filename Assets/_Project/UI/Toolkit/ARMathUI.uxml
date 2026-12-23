@@ -247,7 +247,7 @@
                     <ui:Label text="Gọi S₁ là diện tích phần miền nằm phía trên trục hoành. Diện tích S của cả miền bằng bao nhiêu lần S₁?" class="question-text" />
                     <ui:VisualElement name="ws03-q2-integral-card" class="formula-card hidden">
                         <ui:VisualElement name="ws03-q2-integral-formula" class="integral-formula-row">
-                            <ui:Label text="V_sai = π" class="integral-expr" />
+                            <ui:Label text="V = π" class="integral-expr" />
                             <ui:VisualElement class="integral-op-group">
                                 <ui:Label text="∫" class="integral-symbol" />
                                 <ui:VisualElement class="integral-limits">

@@ -2444,7 +2444,7 @@
 
 .result-heading {
     color: var(--color-text-primary);
-    font-size: 44px;
+    font-size: 52px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     margin-bottom: 8px;
@@ -2454,7 +2454,7 @@
 
 .result-subheading {
     color: var(--color-text-secondary);
-    font-size: 28px;
+    font-size: 36px;
     -unity-text-align: middle-center;
     margin-bottom: 32px;
     align-self: stretch;
@@ -2477,13 +2477,13 @@
 
 .result-count {
     color: var(--color-primary);
-    font-size: 84px;
+    font-size: 96px;
     -unity-font-style: bold;
 }
 
 .result-caption {
     color: #475569;
-    font-size: 29px;
+    font-size: 36px;
     width: 100%;
     min-width: 0;
     white-space: normal;
@@ -2499,7 +2499,7 @@
 
 .result-message {
     color: #4B5968;
-    font-size: 28px;
+    font-size: 34px;
     -unity-text-align: middle-center;
     width: 100%;
     min-width: 0;
@@ -2508,6 +2508,14 @@
 
 .result-note {
     width: 100%;
+}
+
+.result-note .note-icon {
+    font-size: 38px;
+}
+
+.result-note .note-copy {
+    font-size: 33px;
 }
 
 .details-content {
@@ -2528,7 +2536,7 @@
 
 .detail-eyebrow {
     color: var(--color-primary-hover);
-    font-size: 20px;
+    font-size: 26px;
     -unity-font-style: bold;
     letter-spacing: 1px;
     margin-bottom: 8px;
@@ -2536,7 +2544,7 @@
 
 .detail-question {
     color: var(--color-text-primary);
-    font-size: 26px;
+    font-size: 33px;
     white-space: normal;
     margin-bottom: 14px;
 }
@@ -2575,7 +2583,7 @@
 
 .correct-letter {
     color: #047857;
-    font-size: 26px;
+    font-size: 32px;
     -unity-font-style: bold;
     margin-right: 14px;
     flex-shrink: 0;
@@ -2589,14 +2597,14 @@
     min-width: 0;
     width: 0;
     color: #065F46;
-    font-size: 25px;
+    font-size: 31px;
     -unity-font-style: bold;
     white-space: normal;
 }
 
 .correct-check {
     color: var(--color-success);
-    font-size: 30px;
+    font-size: 36px;
     -unity-font-style: bold;
     margin-left: 10px;
     flex-shrink: 0;
@@ -2605,7 +2613,7 @@
 .detail-result-status,
 .detail-correct-answer {
     color: var(--color-text-secondary);
-    font-size: 23px;
+    font-size: 29px;
     white-space: normal;
     margin-bottom: 8px;
 }
@@ -2637,14 +2645,14 @@
 
 .explanation-copy {
     color: #5C4312;
-    font-size: 26px;
+    font-size: 32px;
     white-space: normal;
     margin-bottom: 10px;
 }
 
 .explanation-formula {
     color: #1768B7;
-    font-size: 32px;
+    font-size: 36px;
     -unity-font-style: bold;
     max-width: 100%;
     white-space: normal;

@@ -160,7 +160,7 @@ namespace Grapher.UI
                     "Công thức V = π ∫₀¹ (√x − x²)² dx của bạn học sinh cho kết quả như thế nào so với thể tích thật?",
                     "Khi cắt khối tròn xoay này vuông góc với Ox tại x ∈ (0; 1), mặt cắt thu được có dạng:"
                 },
-                FormulaTexts = new[] { "y = √x  và  y = x²,  x ∈ [0, 1]", "V_sai = π ∫₀¹ (√x − x²)² dx", "S(x) = π(R² − r²)" },
+                FormulaTexts = new[] { "y = √x  và  y = x²,  x ∈ [0, 1]", "V = π ∫₀¹ (√x − x²)² dx", "S(x) = π(R² − r²)" },
                 FormulaCaptions = new[]
                 {
                     "Miền phẳng (H) quay quanh trục Ox",

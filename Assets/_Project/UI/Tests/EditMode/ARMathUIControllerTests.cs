@@ -436,6 +436,7 @@ namespace Grapher.UI.Tests
             Submit(_root.Q<Button>("mock-lesson-3"));
             Assert.That(_root.Q("ws01-q3-integral-card").ClassListContains("hidden"), Is.True);
             Assert.That(_root.Q("ws03-q2-integral-card").ClassListContains("hidden"), Is.False);
+            Assert.That(_root.Q("ws03-q2-integral-formula").Q<Label>(className: "integral-expr").text, Is.EqualTo("V = π"));
         }
 
         [Test]
