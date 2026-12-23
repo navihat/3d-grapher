@@ -1,6 +1,6 @@
 # Ghi Chú Nghiên Cứu & Khảo Sát Dự Án Liên Quan
 
-> **Đề tài 2615:** 3D Function Grapher on Paper  
+> **Đề tài 26115:** 3D Function Grapher on Paper  
 > **Người thực hiện:** Đào Khánh Duy (Tracking & Marker)  
 > **Cập nhật ngày:** 15/12/2026 (Đo kiểm Gate 1 & chốt bộ marker A1.5-Universal v2 — 5/5 sao Vuforia)
 
@@ -17,7 +17,7 @@
   1. **Hiệu quả nhận thức (Cognitive Impact):** AR hỗ trợ mạnh mẽ việc trực quan hóa các khái niệm không gian và hình học trừu tượng, giúp học sinh chuyển đổi linh hoạt giữa biểu diễn 2D trên trang giấy và vật thể 3D trong không gian.
   2. **Tác động tâm lý (Affective Impact):** Giúp giảm đáng kể sự lo âu đối với môn Toán (Math anxiety), tăng mức độ hào hứng và thời gian tập trung vào bài tập.
   3. **Hạn chế được chỉ ra:** Nhiều ứng dụng AR chỉ dừng ở mức gây ấn tượng ban đầu ("hiệu ứng wow"), thiếu khung sư phạm dẫn dắt khiến học sinh chỉ xem mà không thực sự hiểu bản chất toán học phía sau.
-* **Bài học áp dụng cho Đề tài 2615:**
+* **Bài học áp dụng cho Đề tài 26115:**
   * **Cần khung sư phạm chặt chẽ:** Đề tài áp dụng chu trình **Dự đoán – Quan sát – Giải thích (POE)** thay vì chỉ cho học sinh xem đồ thị 3D thụ động.
   * **Tránh "hiệu ứng wow" sáo rỗng:** Tương tác chính là cắt lát $n$ đĩa mỏng quanh trục $Ox$, giúp học sinh tự trả lời câu hỏi *"Tại sao tích phân lại là thể tích?"*.
 
