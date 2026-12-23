@@ -11,9 +11,9 @@ Khi học thể tích khối tròn xoay, học sinh phải tự hình dung khố
 App giải quyết bằng cách đặt mô hình 3D lên đúng trang giấy học sinh đang làm:
 
 - Phiếu in có hệ trục và đồ thị; camera nhận ra phiếu và dựng đồ thị, miền, khối tròn xoay trùng với hình in.
-- Học sinh **dự đoán trước** (khối có hình gì, công thức nào đúng), app chỉ mở khoá mô hình AR sau khi nộp dự đoán.
-- **Chồng n đĩa** (kéo n từ 4 đến 32) và **mặt cắt tại x** nối tổng Riemann với tích phân.
-- Chấm điểm chỉ ra bước sai thường gặp: bỏ dấu giá trị tuyệt đối, quên bình phương bán kính, sai công thức vành khăn.
+- Học sinh **dự đoán trước** bằng 3 câu trắc nghiệm (khối có hình gì, công thức nào đúng), rồi mới quét phiếu để xem mô hình AR.
+- **Chồng n đĩa** (kéo n từ 4 đến 32) nối tổng Riemann với tích phân; **hotspot** chạm vào để xem hàm số, cận và bán kính R, r tại một mặt cắt.
+- Các phương án sai được soạn theo lỗi thường gặp: bỏ dấu giá trị tuyệt đối, quên bình phương bán kính, nhầm π(R − r)² với π(R² − r²). Màn kết quả cho điểm n/3 và chỉ ra câu đúng, câu sai.
 
 Bộ bài (chốt 02/12, xem [`DECISIONS.md`](Docs/decisions/DECISIONS.md)):
 
@@ -25,13 +25,30 @@ Bộ bài (chốt 02/12, xem [`DECISIONS.md`](Docs/decisions/DECISIONS.md)):
 
 Thiết kế bài học và lập luận lý thuyết học tập: [`Docs/planning/learning_design.md`](Docs/planning/learning_design.md).
 
-## Tình trạng
+## Luồng sử dụng
 
-| Phần | Đã có | Đang làm |
-| --- | --- | --- |
-| Tracking (Duy) | Marker A1.5-Universal v2 (`3D_Grapher_final`) WS-01..03 đều đạt 5/5 sao trên Vuforia; gốc O và tỉ lệ theo từng phiếu; tích hợp 3 target vào `Main.unity` và bộ công cụ hiệu chỉnh/đo trên Pixel 4 XL và Huawei P40 Pro | Xuất PDF phiếu in chính thức; ghép prefab UI mới và build APK đánh giá |
-| Vẽ đồ thị (Thái) | Parser biểu thức kiểu SGK (NCalc); đường cong, miền, khối tròn xoay; kiểm tra miền xác định; chồng n đĩa; mặt cắt | Hai đồ thị (miền giữa f và g, khối có lõi rỗng) |
-| Bài tập và UI (Hùng) | Bộ 3 bài POE; UI 3 bước (quét phiếu → chọn trục → khối và lát cắt) bằng UI Toolkit | Dữ liệu bài tập, bước dự đoán, bàn phím toán, chấm điểm |
+1. Chọn một trong 3 bài (WS-01, WS-02, WS-03).
+2. **Dự đoán:** trả lời 3 câu trắc nghiệm; có ảnh minh họa đồ thị, quay lại sửa được câu trước.
+3. **Quét phiếu:** đưa camera vào đúng phiếu của bài. App chỉ bật target của phiếu đó và chỉ vẽ khi đã nhận phiếu ổn định 0,1 s; mất dấu thì đồ thị ẩn và hiện lại khi thấy phiếu.
+4. **Quan sát:** xem miền phẳng, chọn trục quay Ox để dựng khối tròn xoay.
+5. **Khám phá AR:** các tab Miền / Khối / Đĩa, thanh trượt số đĩa, hotspot, xoay mô hình hai trục và zoom hai ngón.
+6. **Kết quả:** điểm n/3, so sánh từng câu với đáp án. Làm lại một bài đã xong thì chọn được "Làm lại bài" hoặc vào thẳng "Khám phá AR".
+
+## Tình trạng (bản nộp cuối kỳ, 23/12/2026)
+
+| Phần | Đã hoàn thành |
+| --- | --- |
+| Tracking (Duy) | Marker A1.5-Universal v2 (`3D_Grapher_final`), WS-01..03 đều đạt 5/5 sao trên Vuforia; gốc O và tỉ lệ riêng từng phiếu; mỗi lần chỉ bật target của bài đang học để tránh nhận nhầm phiếu; phân biệt bám trực tiếp với Extended Tracking; bộ công cụ hiệu chỉnh và đo trên Pixel 4 XL, Huawei P40 Pro; phiếu in chính thức [`Worksheets/print/POE123Final.pdf`](Worksheets/print/POE123Final.pdf) |
+| Vẽ đồ thị (Thái) | Parser biểu thức kiểu SGK (NCalc); kiểm tra miền xác định; đường cong, miền, khối tròn xoay; miền giữa hai đồ thị và khối có lõi rỗng; chồng n đĩa; trục tọa độ, bán kính R và r, dữ liệu hotspot |
+| Bài tập và UI (Hùng) | 3 bài POE với 3 câu dự đoán mỗi bài, luồng đầy đủ từ chọn bài đến kết quả (UI Toolkit, màn hình dọc), chấm điểm trắc nghiệm, hotspot dạng popover, xoay và zoom mô hình |
+
+**Giới hạn đã biết** (chi tiết và hướng cải tiến nằm trong báo cáo cuối kỳ):
+
+- Chỉ quay quanh trục Ox.
+- Học sinh trả lời bằng trắc nghiệm, chưa có bàn phím toán để tự nhập biểu thức tích phân.
+- Có sẵn hình học mặt cắt (`CrossSectionGeometry`) nhưng UI chưa bật lớp này; thông tin mặt cắt hiện hiển thị qua hotspot và ghi chú.
+- Dữ liệu bài và phần chấm điểm đang nằm trong `UI/ARMathUIController.cs`; module `Exercises/` mới chỉ có asmdef.
+- Góp ý sau buổi thử nghiệm ngày 22/12 (màu phân biệt hai đồ thị, trục khó nhận ra khi xoay) được ghi thành hướng cải tiến.
 
 Tiến độ theo tuần: [`Docs/sprints/`](Docs/sprints/).
 
@@ -43,11 +60,15 @@ Tiến độ theo tuần: [`Docs/sprints/`](Docs/sprints/).
 - Python 3.12 (sinh phiếu và marker: matplotlib, OpenCV, Pydantic)
 - Android 10+ (API 29), IL2CPP, ARM64
 
-## Cài đặt
+## Cài nhanh bằng APK
+
+Tải file APK ở trang [Releases](https://github.com/navihat/3d-grapher/releases), cài lên điện thoại Android 10+ (ARM64; cần cho phép cài app từ nguồn ngoài), rồi in [`Worksheets/print/POE123Final.pdf`](Worksheets/print/POE123Final.pdf) ở tỉ lệ 100%.
+
+## Cài đặt từ mã nguồn
 
 1. Cài **Unity 6000.6.4f1** qua Unity Hub, kèm module **Android Build Support** (gồm OpenJDK và Android SDK & NDK).
 2. Cài **Git LFS** (`sudo apt install git-lfs` hoặc tải từ git-lfs.com), rồi chạy `git lfs install` một lần. Ảnh, PDF, DLL và gói Vuforia đi qua LFS; thiếu bước này thì project mở lên bị lỗi.
-3. Clone repo, mở thư mục gốc bằng Unity Hub (*Add project from disk*). Lần mở đầu Unity import khá lâu.
+3. Clone repo (`git clone https://github.com/navihat/3d-grapher.git`), mở thư mục gốc bằng Unity Hub (*Add project from disk*). Lần mở đầu Unity import khá lâu.
 4. **License key Vuforia:** repo không chứa key. Lấy key ở [Vuforia Developer Portal](https://developer.vuforia.com/), dán vào *Window → Vuforia Configuration → App License Key*. **Không commit** thay đổi trong `Assets/Resources/VuforiaConfiguration.asset`.
 5. VS Code: cài extension **Unity** (kèm C# Dev Kit); trong Unity chọn *Edit → Preferences → External Tools → Visual Studio Code*.
 
@@ -100,8 +121,8 @@ Assets/_Project/     code và asset của nhóm, chia theo module
   Core/              interface chung (ITargetOrigin, IGraphRenderer)
   Tracking/          Vuforia, gốc tọa độ theo target, hiệu chỉnh và đo Gate 1
   Graphing/          parser, đường cong, miền, khối tròn xoay, chồng đĩa, mặt cắt
-  Exercises/         dữ liệu bài tập, luồng POE, chấm điểm
-  UI/                giao diện UI Toolkit
+  Exercises/         asmdef để sẵn cho dữ liệu bài tập (hiện chưa có code)
+  UI/                giao diện UI Toolkit, luồng POE, dữ liệu 3 bài, chấm điểm
 Assets/Scenes/       Main.unity (build APK) và Sandbox/ (scene thử của từng người)
 Assets/Plugins/      thư viện ngoài (NCalc.dll)
 Worksheets/          source/ (pipeline sinh phiếu), targets/ (ảnh lên Vuforia), print/ (PDF để in)
@@ -128,5 +149,5 @@ Chiều phụ thuộc giữa các module (asmdef): `Core ← Tracking, Graphing 
 - Quyết định đã chốt: [`Docs/decisions/DECISIONS.md`](Docs/decisions/DECISIONS.md) (ưu tiên hơn tài liệu planning khi mâu thuẫn)
 - Phân tích và kế hoạch 8 tuần: [`Docs/planning/`](Docs/planning/)
 - Kế hoạch từng tuần: [`Docs/sprints/`](Docs/sprints/)
-- Báo cáo tuần: [`Docs/weekly_report/`](Docs/weekly_report/)
+- Báo cáo tiến độ tuần 1–6: [`Docs/weekly_report/`](Docs/weekly_report/). Tuần 7–8 gộp vào báo cáo cuối kỳ.
 - Số liệu đo tracking và NCalc trên máy thật: [`Docs/planning/research-notes.md`](Docs/planning/research-notes.md)
