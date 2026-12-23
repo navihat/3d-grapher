@@ -1,12 +1,12 @@
-# Đề tài 2615 – Đồ thị hàm số 3D trên giấy: Phân tích & Kế hoạch
+# Đề tài 26115 – Đồ thị hàm số 3D trên giấy: Phân tích & Kế hoạch
 
 Oct 28, 2026 · @Trương Văn Thái · Cập nhật 08/11/2026: kế hoạch 8 tuần, OCR thành tính năng thêm; bỏ thử nghiệm ở trường THPT và build iPhone, đánh giá với 5–10 bạn cùng lớp; tuần 2 thêm phần nghiên cứu (mục tiêu học tập, lý thuyết học tập) · Cập nhật 09/11/2026: hạn nộp 13h30 ngày 23/12/2026 · Cập nhật 16/11/2026: chuyển sang hướng thể tích khối tròn xoay theo họp nhóm 10/11 (chờ giảng viên xác nhận)
 
 > **Hướng bài học từ 10/11 (chưa chốt, chờ giảng viên xác nhận phạm vi):** học sinh lớp 12, SGK Toán 12 KNTT tập 2, Bài 13 – Ứng dụng hình học của tích phân. Marker neo hệ trục in trên phiếu; app vẽ y = f(x) trên [a, b], tô miền giữa đồ thị và Ox, dựng khối tròn xoay quanh Ox nổi lên khỏi trang giấy; học sinh tự lập V = π∫f(x)²dx theo khung POE. Mặt z = f(x, y), miền giữa hai đồ thị, nhiều trục quay và OCR nằm ngoài MVP. Chi tiết: [biên bản 10/11](../decisions/2026-11-10_hop-nhom_the-tich-khoi-tron-xoay.md). Nếu giảng viên không đồng ý, các mục 2, 3, 5.3 và 6 phải sửa lại.
 
-## 1. Đề bài 2615 tóm tắt
+## 1. Đề bài 26115 tóm tắt
 
-Đề 2615 yêu cầu một ứng dụng AR nhận diện phiếu bài tập in và vẽ đồ thị hàm số 2D/3D nổi trên trang giấy, kèm bài tập có hướng dẫn. Thời gian thực hiện 8 tuần (02/11 – 23/12/2026, hạn nộp 13h30 ngày 23/12), nhóm tối đa 3 người.
+Đề 26115 yêu cầu một ứng dụng AR nhận diện phiếu bài tập in và vẽ đồ thị hàm số 2D/3D nổi trên trang giấy, kèm bài tập có hướng dẫn. Thời gian thực hiện 8 tuần (02/11 – 23/12/2026, hạn nộp 13h30 ngày 23/12), nhóm tối đa 3 người.
 
 | Mục | Nguyên văn (EN) | Dịch |
 | --- | --- | --- |
@@ -91,11 +91,11 @@ Lõi dùng Unity + Vuforia theo đúng đề, parser NCalc (MIT) và Mesh API c�
 
 ## 5. Dự án và nghiên cứu đã có
 
-Đã có ít nhất một dự án Unity + Vuforia làm gần đúng ý tưởng này, nhưng chỉ dùng vài hàm có sẵn. Khoảng trống 2615 có thể lấp là: bài tập có hướng dẫn theo chương trình Việt Nam (thể tích khối tròn xoay, Toán 12) gắn với phiếu giấy; nhập hàm tùy ý và đọc công thức từ giấy là phần mở rộng.
+Đã có ít nhất một dự án Unity + Vuforia làm gần đúng ý tưởng này, nhưng chỉ dùng vài hàm có sẵn. Khoảng trống 26115 có thể lấp là: bài tập có hướng dẫn theo chương trình Việt Nam (thể tích khối tròn xoay, Toán 12) gắn với phiếu giấy; nhập hàm tùy ý và đọc công thức từ giấy là phần mở rộng.
 
 ### 5.1 Dự án tham khảo
 
-| Dự án | Công nghệ | Làm được gì | Bài học cho 2615 |
+| Dự án | Công nghệ | Làm được gì | Bài học cho 26115 |
 | --- | --- | --- | --- |
 | [AR 3D Graphs (Driessen)](https://hdriessen.itch.io/ar-3d-graphs/devlog/418697/assignment-23-report) | Unity + Vuforia, LineRenderer cho trục, mesh cho mặt | Đồ thị 3D nổi trên bản in 2D; thanh trượt tham số a, b, tỉ lệ, xoay | Ảnh giống đồ thị tracking kém; đặt marker nằm phẳng; mỗi đồ thị một layer ánh sáng; chỉ có vài hàm có sẵn |
 | [Math World (UBC Emerging Media Lab)](https://wiki.ubc.ca/Documentation:Math_World) | Unity + AR Foundation, thư viện ExpressionSolver | Nhập hàm z = f(x,y) tùy ý và xem trong AR | Có parser lúc chạy; nhóm nhấn mạnh chất lượng tracking là quyết định; chưa có số liệu đánh giá học tập |
@@ -104,11 +104,11 @@ Lõi dùng Unity + Vuforia theo đúng đề, parser NCalc (MIT) và Mesh API c�
 
 ### 5.2 Bài nghiên cứu
 
-| Bài | Mẫu và phương pháp | Kết quả chính | Dùng cho 2615 |
+| Bài | Mẫu và phương pháp | Kết quả chính | Dùng cho 26115 |
 | --- | --- | --- | --- |
 | [Cheong et al., 2024, IEEE Access](https://doaj.org/article/be3fcd3ed7a14ebba5a0c49fce7c87e1) – GeoGebra 3D với AR trong Giải tích nhiều biến | 67 sinh viên: 39 nhóm AR, 28 nhóm PowerPoint | AR khả dụng hơn có ý nghĩa thống kê; không khác biệt về thái độ và mức tham gia | Trích dẫn cho phần lý do và thiết kế đánh giá khả dụng |
 | [Ahmad & Junaini, 2020, iJET](https://online-journals.org/index.php/i-jet/article/view/14961) – AR học Toán, tổng quan hệ thống | 19 bài báo Scopus 2015–2019, PRISMA | Chia 8 chủ đề: loại app, công cụ, lợi ích, cách kiểm thử, chủ đề Toán | Khung tham khảo khi viết tổng quan |
-| [IJLTER – Ảnh hưởng của AR trong giáo dục Toán, tổng quan hệ thống](https://ijlter.org/index.php/ijlter/article/view/7227) | 23 bài 2018–2022 từ Scopus và ERIC, PRISMA | AR dùng từ tiểu học đến đại học; hỗ trợ giảm lo âu Toán; cần nghiên cứu tác động dài hạn | Đặt 2615 trong bối cảnh nghiên cứu hiện có |
+| [IJLTER – Ảnh hưởng của AR trong giáo dục Toán, tổng quan hệ thống](https://ijlter.org/index.php/ijlter/article/view/7227) | 23 bài 2018–2022 từ Scopus và ERIC, PRISMA | AR dùng từ tiểu học đến đại học; hỗ trợ giảm lo âu Toán; cần nghiên cứu tác động dài hạn | Đặt 26115 trong bối cảnh nghiên cứu hiện có |
 
 ### 5.3 Lý thuyết học tập nền
 

@@ -56,7 +56,7 @@ Yêu cầu bắt buộc của môn: mục tiêu học tập, lập luận ngắn
 
 | # | Việc | Người chính | Xong khi | Trạng thái |
 | --- | --- | --- | --- | --- |
-| S2-23 | Đọc lại 3 bài nghiên cứu, mỗi người 1 bài: Thái – Cheong et al. 2024; Hùng – Ahmad & Junaini 2020; Duy – tổng quan IJLTER | Mỗi người | Tóm tắt tối đa 1 trang/bài: câu hỏi nghiên cứu, mẫu, phương pháp, công cụ đo, kết quả, điều áp dụng cho 2615; ghi vào `Docs/planning/research-notes.md` | ➡️ |
+| S2-23 | Đọc lại 3 bài nghiên cứu, mỗi người 1 bài: Thái – Cheong et al. 2024; Hùng – Ahmad & Junaini 2020; Duy – tổng quan IJLTER | Mỗi người | Tóm tắt tối đa 1 trang/bài: câu hỏi nghiên cứu, mẫu, phương pháp, công cụ đo, kết quả, điều áp dụng cho 26115; ghi vào `Docs/planning/research-notes.md` | ➡️ |
 | S2-24 | Phân tích lại 4 dự án: Duy – AR 3D Graphs; Thái – Math World, Catlike Coding; Hùng – GeoGebra 3D AR | Mỗi người | Mỗi dự án: làm được gì, còn thiếu gì, bài học cho module của mình; ghi vào `research-notes.md` | ➡️ |
 | S2-25 | Viết lập luận lý thuyết học tập (đa biểu diễn, học đa phương tiện, POE), mỗi lý thuyết gắn với tính năng cụ thể của app | Thái (Hùng review) | Ghi vào `Docs/planning/learning-design.md`, có trích dẫn | ➡️ |
 

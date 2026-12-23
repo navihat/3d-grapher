@@ -180,5 +180,5 @@ Thử nghiệm với 5–10 người dùng theo yêu cầu của đề tài:
 ## 9. Tài liệu liên quan
 
 - [Project overview](../team/project-overview.md) – phạm vi và kiến trúc hiện tại.
-- [Phân tích và kế hoạch đề tài 2615](Đề tài%202615%20–%20Đồ%20thị%20hàm%20số%203D%20trên%20giấy%20Phân%20tích%20%26%20Kế%20hoạch.md) – yêu cầu đề tài, kế hoạch và đánh giá.
+- [Phân tích và kế hoạch đề tài 26115](Đề tài%2026115%20–%20Đồ%20thị%20hàm%20số%203D%20trên%20giấy%20Phân%20tích%20%26%20Kế%20hoạch.md) – yêu cầu đề tài, kế hoạch và đánh giá.
 - SGK Toán 12, bộ *Kết nối tri thức với cuộc sống*, tập 2, Chương IV, Bài 13 – Ứng dụng hình học của tích phân.
