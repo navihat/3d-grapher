@@ -91,7 +91,7 @@ Theo lộ trình sprint 3: parser + bộ test; đường cong, miền và khối
 | # | Việc | Người chính | Xong khi | Hạn | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
 | S3-02 | Hỏi giảng viên xác nhận hướng thể tích khối tròn xoay | Thái | Có câu trả lời; cập nhật `DECISIONS.md` thành đã chốt hoặc sửa lại kế hoạch | T2 16/11 (gửi) | ⬜ |
-| S3-03 | Viết và nộp báo cáo tuần 2 (kỳ 09–15/11) | Thái | Bản EN nộp tối 16/11; lưu trong `Docs/weekly_report/week2/` | T2 16/11 | ⬜ |
+| S3-03 | Viết và nộp báo cáo tuần 2 (kỳ 09–15/11) | Thái | Bản EN nộp tối 16/11; lưu trong `Docs/report/week2/` | T2 16/11 | ⬜ |
 
 ## Lịch trong tuần
 

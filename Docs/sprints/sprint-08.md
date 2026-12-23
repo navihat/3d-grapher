@@ -41,7 +41,7 @@ Sprint chỉ có 2,5 ngày và không sửa code; lỗi gặp khi thử thì ghi
 
 | # | Việc | Người chính | Xong khi | Hạn | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| S8-11 | Báo cáo tuần 7 (kỳ 14–20/12), nếu môn học vẫn yêu cầu | Thái | Lưu trong `Docs/weekly_report/week7/` | T3 22/12 | ⬜ |
+| S8-11 | Báo cáo tuần 7 (kỳ 14–20/12), nếu môn học vẫn yêu cầu | Thái | Lưu trong `Docs/report/week7/` | T3 22/12 | ⬜ |
 | S8-12 | Ghi lại các quyết định còn treo vào `DECISIONS.md` (tính năng đã cắt, hướng bài học) để báo cáo trích dẫn | Thái | Không còn dòng "(Chưa chốt)" nào chưa được giải thích | T2 21/12 | ⬜ |
 | S8-13 | Đọc chéo báo cáo: mỗi người đọc một chương không phải của mình; tập trình bày một lượt | Cả nhóm | Các góp ý đã sửa; tập xong một lượt đúng thời lượng | T4 23/12 sáng | ⬜ |
 | S8-14 | Nộp bài: kiểm tra đủ 4 sản phẩm bàn giao, link Drive mở được với người ngoài nhóm | Thái | Đã nộp trước 12h00 T4 23/12 | T4 23/12 | ⬜ |
