@@ -1,4 +1,4 @@
-# 3D Function Grapher on Paper — Đề tài 2615
+# 3D Function Grapher on Paper — Đề tài 26115
 
 Ứng dụng AR trên Android giúp học sinh lớp 12 học **diện tích hình phẳng và thể tích khối tròn xoay** (Toán 12 KNTT, Bài 13). Học sinh quét phiếu bài tập in sẵn; app vẽ đồ thị y = f(x), tô miền và dựng khối tròn xoay nổi trên đúng hệ trục in trên giấy. Bài tập đi theo chu trình **Dự đoán – Quan sát – Giải thích (POE)**.
 
