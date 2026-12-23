@@ -126,7 +126,7 @@ Assets/_Project/     code và asset của nhóm, chia theo module
 Assets/Scenes/       Main.unity (build APK) và Sandbox/ (scene thử của từng người)
 Assets/Plugins/      thư viện ngoài (NCalc.dll)
 Worksheets/          source/ (pipeline sinh phiếu), targets/ (ảnh lên Vuforia), print/ (PDF để in)
-Docs/                team/, decisions/, planning/, sprints/, weekly_report/, report/ (báo cáo và slide cuối kỳ)
+Docs/                team/, decisions/, planning/, sprints/, report/ (báo cáo tuần, báo cáo và slide cuối kỳ)
 ```
 
 Chiều phụ thuộc giữa các module (asmdef): `Core ← Tracking, Graphing ← Exercises, UI`. Exercises và UI chỉ gọi Tracking và Graphing qua interface trong Core. Kiến trúc và luồng chạy: [`Docs/team/project-overview.md`](Docs/team/project-overview.md).
@@ -149,7 +149,7 @@ Chiều phụ thuộc giữa các module (asmdef): `Core ← Tracking, Graphing 
 - Quyết định đã chốt: [`Docs/decisions/DECISIONS.md`](Docs/decisions/DECISIONS.md) (ưu tiên hơn tài liệu planning khi mâu thuẫn)
 - Phân tích và kế hoạch 8 tuần: [`Docs/planning/`](Docs/planning/)
 - Kế hoạch từng tuần: [`Docs/sprints/`](Docs/sprints/)
-- Báo cáo tiến độ tuần 1–6: [`Docs/weekly_report/`](Docs/weekly_report/). Tuần 7–8 gộp vào báo cáo cuối kỳ.
+- Báo cáo tiến độ tuần 1–6: [`Docs/report/`](Docs/report/). Tuần 7–8 gộp vào báo cáo cuối kỳ.
 - Báo cáo cuối kỳ: [`26115-report-final.docx`](Docs/report/final/26115-report-final.docx)
 - Slide thuyết trình: [`Docs/report/slide/`](Docs/report/slide/)
 - Số liệu đo tracking và NCalc trên máy thật: [`Docs/planning/research-notes.md`](Docs/planning/research-notes.md)

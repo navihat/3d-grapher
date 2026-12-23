@@ -61,12 +61,12 @@ Hiện trạng đầu sprint (23/11): sprint 3 trượt Gate 1; module vẽ đ�
 
 | # | Việc | Người chính | Xong khi | Hạn | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| S4-11 | Viết và nộp báo cáo tuần 3 (kỳ 16–22/11) | Thái | Bản EN nộp; lưu trong `Docs/weekly_report/week3/` | T5 26/11 | ✅ |
+| S4-11 | Viết và nộp báo cáo tuần 3 (kỳ 16–22/11) | Thái | Bản EN nộp; lưu trong `Docs/report/week3/` | T5 26/11 | ✅ |
 | S3-02 | Lấy xác nhận của giảng viên về hướng thể tích khối tròn xoay | Thái | Cập nhật `DECISIONS.md` thành đã chốt hoặc sửa kế hoạch | T4 25/11 | ⬜ |
 | S2-21 | Chốt các file "bản nháp" trong `Docs/team/`, ký `team-contract.md` | Cả nhóm | Bỏ dòng "Bản nháp"; cả 3 người ký | CN 29/11 | ⬜ |
 | S4-12 | Họp tích hợp trên máy Android thật: Tracking + Graphing | Duy, Thái | Đồ thị và khối nổi trên phiếu (S2-13) | T7 28/11 | ⬜ |
 | S4-13 | Demo Gate 1, review sprint 4, lập sprint 5 | Cả nhóm | Mục Review bên dưới được điền | CN 29/11 | ⬜ |
-| S4-14 | Viết báo cáo tuần 4 (kỳ 23–29/11), mô tả đầy đủ PR #4–#7 | Thái | Lưu trong `Docs/weekly_report/week4/` | T2 30/11 | ⬜ |
+| S4-14 | Viết báo cáo tuần 4 (kỳ 23–29/11), mô tả đầy đủ PR #4–#7 | Thái | Lưu trong `Docs/report/week4/` | T2 30/11 | ⬜ |
 
 ## Lịch trong tuần
 

@@ -1,6 +1,6 @@
 # Sprints
 
-Mỗi sprint kéo dài 1 tuần (thứ Hai – Chủ nhật), trùng với tuần trong kế hoạch 8 tuần (`Docs/planning/`) và báo cáo tuần (`Docs/weekly_report/`).
+Mỗi sprint kéo dài 1 tuần (thứ Hai – Chủ nhật), trùng với tuần trong kế hoạch 8 tuần (`Docs/planning/`) và báo cáo tuần (`Docs/report/`).
 
 ## Nhịp làm việc
 

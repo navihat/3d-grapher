@@ -50,7 +50,7 @@ Trạng thái dưới đây ghi theo những gì đã merge vào `main` (PR #13�
 | S5-19 | Gate 2: chốt tính năng lõi | Cả nhóm | Một bài POE chạy hết luồng trên điện thoại | ⛔ Chưa đạt, xem Review |
 | S5-20 | Lấy xác nhận giảng viên về hướng bài học | Thái | `DECISIONS.md` ghi đã chốt | ⬜ #25 |
 | S5-21 | Ký `team-contract.md` | Cả nhóm | Cả 3 người ký | 🔄 Duy ký 07/12, Thái ký 08/12; còn Hùng |
-| S5-22 | Viết báo cáo tuần 4 (kỳ 23–29/11) | Thái | Lưu trong `Docs/weekly_report/week4/` | ✅ #26; kèm báo cáo tuần 5 trong `week5/` |
+| S5-22 | Viết báo cáo tuần 4 (kỳ 23–29/11) | Thái | Lưu trong `Docs/report/week4/` | ✅ #26; kèm báo cáo tuần 5 trong `week5/` |
 
 ## Review (điền ở buổi họp CN)
 
