@@ -116,7 +116,7 @@ namespace Grapher.Graphing.Tests
             var arrow = new Vector3[lines[1].positionCount];
             lines[1].GetPositions(arrow);
             Assert.That(Mathf.Abs(arrow[1].x - arrow[0].x), Is.EqualTo(0.006f * unitsPerMeter).Within(0.00001f));
-            Assert.That(Mathf.Abs(arrow[0].z), Is.EqualTo(0.0025f * unitsPerMeter).Within(0.00001f));
+            Assert.That(Mathf.Abs(arrow[0].z), Is.EqualTo(0.008f * unitsPerMeter).Within(0.00001f));
 
             var tick = new Vector3[lines[6].positionCount];
             lines[6].GetPositions(tick);
@@ -134,6 +134,82 @@ namespace Grapher.Graphing.Tests
 
             var lines = _gameObject.transform.Find("Axes").GetComponentsInChildren<LineRenderer>();
             Assert.That(lines[0].widthMultiplier, Is.EqualTo(0.06f).Within(0.000001f));
+        }
+
+        // Feedback 22/12: khi xoay, zoom người dùng không biết đang nhìn trục nào, nên đầu mỗi trục có nhãn x, y, z.
+        [TestCase(0.01f)]
+        [TestCase(0.02f)]
+        public void SetAxes_AddsXyzLabelsBeyondArrowTips(float scale)
+        {
+            ConfigureAxes(scale);
+            var axes = new AxesSpec(-1f, 2f, -1f, 2f, 1.35f, null, null, null);
+
+            Assert.IsNull(_renderer.SetAxes(axes));
+
+            var labels = _gameObject.transform.Find("Axes").GetComponentsInChildren<TextMesh>();
+            Assert.AreEqual(new[] { "x", "y", "z" }, System.Array.ConvertAll(labels, l => l.text));
+            foreach (var label in labels)
+            {
+                Assert.IsTrue(label.GetComponent<MeshRenderer>().enabled, label.text);
+                Assert.That(label.fontSize * label.characterSize / 10f * scale, Is.EqualTo(0.01f).Within(0.000001f));
+            }
+
+            var x = labels[0].transform.localPosition;
+            var y = labels[1].transform.localPosition;
+            var z = labels[2].transform.localPosition;
+            Assert.Greater(x.x, axes.XMax);
+            Assert.That(x.z, Is.EqualTo(0f));
+            Assert.Greater(y.z, axes.YMax);
+            Assert.That(y.x, Is.EqualTo(0f));
+            Assert.Greater(z.y, axes.ZMax);
+            Assert.That(z.x, Is.EqualTo(0f));
+            Assert.That(z.z, Is.EqualTo(0f));
+            Assert.AreNotEqual(labels[0].color, labels[2].color, "Nhãn z cùng màu trục Oz, khác màu Ox/Oy");
+        }
+
+        [Test]
+        public void SetLayerVisible_Axes_HidesAndShowsLabels()
+        {
+            ConfigureAxes(0.01f);
+            Assert.IsNull(_renderer.SetAxes(new AxesSpec(-1f, 2f, -1f, 2f, 1.35f, null, null, null)));
+            var labels = _gameObject.transform.Find("Axes").GetComponentsInChildren<TextMesh>(true);
+
+            _renderer.SetLayerVisible(GraphLayer.Axes, false);
+            foreach (var label in labels)
+            {
+                Assert.IsFalse(label.GetComponent<MeshRenderer>().enabled, label.text);
+            }
+
+            _renderer.SetLayerVisible(GraphLayer.Axes, true);
+            foreach (var label in labels)
+            {
+                Assert.IsTrue(label.GetComponent<MeshRenderer>().enabled, label.text);
+            }
+        }
+
+        [Test]
+        public void AxisLabels_FaceViewerAfterModelRotation()
+        {
+            ConfigureAxes(0.01f);
+            Assert.IsNull(_renderer.SetAxes(new AxesSpec(-1f, 2f, -1f, 2f, 1.35f, null, null, null)));
+            _scaleRoot.transform.rotation = Quaternion.Euler(30f, 70f, 10f);
+            var viewer = new GameObject("Viewer").transform;
+            try
+            {
+                viewer.rotation = Quaternion.Euler(-20f, 140f, 0f);
+                var face = typeof(GraphRenderer).GetMethod("FaceAxisLabels", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(face, Is.Not.Null);
+                face.Invoke(_renderer, new object[] { viewer });
+
+                foreach (var label in _gameObject.transform.Find("Axes").GetComponentsInChildren<TextMesh>())
+                {
+                    Assert.That(Quaternion.Angle(label.transform.rotation, viewer.rotation), Is.LessThan(0.01f), label.text);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(viewer.gameObject);
+            }
         }
 
         private void ConfigureAxes(float scale)

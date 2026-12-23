@@ -111,7 +111,7 @@ namespace Grapher.Graphing.Tests
             var triangles = new int[DiskStackGeometry.TriangleIndexCount(diskCount, segments)];
             DiskStackGeometry.Fill(a, b, radii, diskCount, diskCount, segments, 2f * Mathf.PI, vertices, triangles);
 
-            var vertsPerDisk = (segments + 1) * 4;
+            var vertsPerDisk = 2 * (segments + 1) + 2;
             for (var i = diskCount / 2; i < diskCount; i++)
             {
                 var expectedRadius = Mathf.Abs(radii[i]);
