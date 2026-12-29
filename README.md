@@ -8,7 +8,7 @@
 | :---: | :---: |
 | <img src="Worksheets/targets/WS-02.png" width="390" alt="Phiếu in có đồ thị y = 2x − x²"> | <img src="Docs/images/ar-solid.png" width="390" alt="Khối tròn xoay hiện trên phiếu, trùng với đồ thị in"> |
 
-**[Tải APK](https://github.com/navihat/3d-grapher/releases/latest)** · **[Tải phiếu để in](Worksheets/print/POE123Final.pdf)** · [Dùng thử](#dùng-thử) · [Cách hoạt động](#cách-hoạt-động) · [Build từ mã nguồn](#build-từ-mã-nguồn)
+**[Tải APK](https://github.com/navihat/3d-grapher/releases/latest)** · **[Tải phiếu để in](Worksheets/print/POE123Final.pdf)** · [Dùng thử](#dung-thu) · [Cách hoạt động](#cach-hoat-dong) · [Build từ mã nguồn](#build-tu-ma-nguon)
 
 ## Vì sao có app này
 
@@ -47,6 +47,8 @@ Người học **dự đoán trước, xem mô hình sau**, theo chu trình Dự
 
 </details>
 
+<a id="dung-thu"></a>
+
 ## Dùng thử
 
 Cần điện thoại **Android 10 trở lên (ARM64)** và một máy in.
@@ -57,6 +59,8 @@ Cần điện thoại **Android 10 trở lên (ARM64)** và một máy in.
 4. Đặt phiếu phẳng, đủ sáng, rồi đưa camera vào **đúng phiếu của bài đã chọn**.
 
 Chưa có máy in thì mở phiếu trên màn hình máy tính và quét thử, như trong các ảnh ở trên.
+
+<a id="cach-hoat-dong"></a>
 
 ## Cách hoạt động
 
@@ -95,6 +99,8 @@ Docs/              thiết kế bài học, quy ước code, ghi chép quá trì
 ```
 
 **Công nghệ:** Unity 6000.6.4f1 (URP, UI Toolkit) · C# · Vuforia Engine 11.4.4 · NCalc 1.3.8 · Python 3.12 để sinh phiếu
+
+<a id="build-tu-ma-nguon"></a>
 
 ## Build từ mã nguồn
 

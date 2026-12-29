@@ -6,7 +6,7 @@ Một lệnh build xuất đồng bộ các đầu ra khớp nhau chính xác t�
 1. **Ảnh Target PNG (300 DPI, `2126 × 1594 px`, RGB 24-bit)** & vector **SVG** chuẩn bị nạp trực tiếp lên **Vuforia Target Manager** (`Width = 0.18 m`).
 2. **File PDF in A4 tỉ lệ 1:1** (`out/print/WS-0x_A4.pdf` & `All_Worksheets_A4.pdf`) kèm dấu cắt góc ngoài khung `180 × 135 mm` và thước kiểm chuẩn `5.0 cm`.
 3. **Bản vẽ thông số kỹ thuật `WS-00`** (`SVG`, `PNG`, `PDF A4`) để kiểm chuẩn kích thước vật lý `180 × 135 mm`, 4 hộp lõi góc `12.6 × 12.6 mm`, `BL SplitCode 18-bit` và bảng tọa độ gốc `O`.
-4. **Tệp hiệu chuẩn [`out/unity/manifest.json`](out/unity/manifest.json)** + Script Unity [`WorksheetData.cs`](unity/Runtime/WorksheetData.cs) và [`WorksheetManifestImporter.cs`](unity/Editor/WorksheetManifestImporter.cs) tự động căn chỉnh `GraphRoot`.
+4. **Tệp hiệu chuẩn `out/unity/manifest.json` (sinh ra sau khi build)** + Script Unity [`WorksheetData.cs`](unity/Runtime/WorksheetData.cs) và [`WorksheetManifestImporter.cs`](unity/Editor/WorksheetManifestImporter.cs) tự động căn chỉnh `GraphRoot`.
 
 ---
 
